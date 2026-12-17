@@ -3,7 +3,9 @@ import { z } from "zod";
 export const authenticatedAgentSchema = z.object({
   id: z.string(),
   name: z.string(),
-  apiKeyHash: z.string()
+  apiKeyHash: z.string(),
+  role: z.enum(["agent", "operator", "admin"]).default("agent"),
+  allowedTools: z.array(z.string()).default([])
 });
 
 export type AuthenticatedAgent = z.infer<typeof authenticatedAgentSchema>;
