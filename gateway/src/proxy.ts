@@ -41,10 +41,20 @@ export function createGatewayMcpServer(
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     if (router) {
       const activeTools = await router.getActiveTools();
+      const descriptionSafeTools = [];
+      for (const tool of activeTools) {
+        if (!scanner) {
+          descriptionSafeTools.push(tool);
+          continue;
+        }
+        const verdict = await scanner.scanToolDescription(tool.description, tool.name);
+        if (verdict.safe) descriptionSafeTools.push(tool);
+        else await router.quarantineTool(tool.id);
+      }
       const exposedTools = [
         SEARCH_TOOLS_DEFINITION,
         CHECK_APPROVAL_DEFINITION,
-        ...activeTools.map((tool) => ({
+        ...descriptionSafeTools.map((tool) => ({
           name: tool.name,
           description: tool.description,
           inputSchema: tool.inputSchema
