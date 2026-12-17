@@ -3,6 +3,8 @@ import { parseEnvironment, createDatabaseClient } from "@warden/shared";
 import { AuthService } from "./auth.js";
 import { DownstreamManager } from "./downstream.js";
 import { createGatewayApp } from "./app.js";
+import { SecurityScanner } from "./scanner.js";
+import { TelemetryService } from "./telemetry/index.js";
 
 dotenv.config();
 
@@ -45,7 +47,21 @@ async function bootstrap() {
     endpoint: process.env.EMAIL_URL || "http://localhost:4004/sse"
   });
 
-  const app = createGatewayApp(authService, downstreamManager);
+  await Promise.all(Array.from(["orders", "refunds", "kb", "email"], async (name) => {
+    try {
+      await downstreamManager.connectServer(name);
+    } catch (error) {
+      process.stderr.write(`Downstream ${name} unavailable at startup: ${error instanceof Error ? error.message : String(error)}\n`);
+    }
+  }));
+
+  const app = createGatewayApp(
+    authService,
+    downstreamManager,
+    undefined,
+    new SecurityScanner(dbClient),
+    new TelemetryService(dbClient)
+  );
 
   app.listen(env.PORT, () => {
     process.stdout.write(`Warden MCP Gateway running on port ${env.PORT}\n`);
