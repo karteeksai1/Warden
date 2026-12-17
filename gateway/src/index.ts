@@ -21,7 +21,11 @@ async function bootstrap() {
   const env = parseEnvironment(process.env);
   const dbClient = createDatabaseClient(env.DATABASE_URL);
   const authService = new AuthService(dbClient);
-  const downstreamManager = new DownstreamManager();
+  const downstreamManager = new DownstreamManager(
+    env.DOWNSTREAM_TIMEOUT_MS,
+    env.DOWNSTREAM_CIRCUIT_FAILURE_THRESHOLD,
+    env.DOWNSTREAM_CIRCUIT_COOLDOWN_MS
+  );
 
   downstreamManager.registerServer({
     name: "orders",
