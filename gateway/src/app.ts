@@ -51,13 +51,13 @@ export function createGatewayApp(
       activeTransports.delete(sessionId);
     });
 
-    const agentId = (req as Request & { agent?: { id: string } }).agent?.id;
+    const agent = (req as Request & { agent?: { id: string; role?: "agent" | "operator" | "admin"; allowedTools?: string[] } }).agent;
     const mcpServer = createGatewayMcpServer(
       downstreamManager,
       router,
       scanner,
       telemetryService,
-      { sessionId, agentId }
+      { sessionId, agentId: agent?.id, role: agent?.role, allowedTools: agent?.allowedTools }
     );
     await mcpServer.connect(transport);
   });
