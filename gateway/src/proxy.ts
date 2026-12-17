@@ -4,6 +4,7 @@ import { DownstreamManager } from "./downstream.js";
 import { SemanticToolRouter, SEARCH_TOOLS_NAME, SEARCH_TOOLS_DEFINITION } from "./router.js";
 import { SecurityScanner } from "./scanner.js";
 import { TelemetryService } from "./telemetry/index.js";
+import { agentCanAccessTool } from "./auth.js";
 
 export interface SessionContext {
   sessionId?: string;
@@ -50,12 +51,12 @@ export function createGatewayMcpServer(
           inputSchema: tool.inputSchema
         }))
       ];
-      return { tools: exposedTools };
+      return { tools: exposedTools.filter((tool) => tool.name === SEARCH_TOOLS_NAME || agentCanAccessTool(sessionContext as never, tool.name)) };
     }
 
     const tools = downstreamManager.getAllTools();
     return {
-      tools: tools.map((tool) => ({
+      tools: tools.filter((tool) => agentCanAccessTool(sessionContext as never, tool.namespacedName)).map((tool) => ({
         name: tool.namespacedName,
         description: tool.description,
         inputSchema: tool.inputSchema
