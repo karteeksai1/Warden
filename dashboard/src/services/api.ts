@@ -235,7 +235,36 @@ export const api = {
     try {
       const res = await gatewayFetch("/api/analytics", { signal: AbortSignal.timeout(5000) });
       if (!res.ok) throw await responseError(res);
-      throw new Error("Live analytics metrics do not yet match the dashboard benchmark schema");
+      const summary = await res.json() as {
+        totalCalls: number;
+        totalErrors: number;
+        errorRate: number;
+        latency: { p50: number; p95: number };
+        policyDecisions: { allow: number; deny: number; require_approval: number };
+        topTools: Array<{ toolName: string; calls: number; avgLatencyMs: number }>;
+      };
+      return {
+        source: "live",
+        totalRequests: summary.totalCalls,
+        totalErrors: summary.totalErrors,
+        errorRate: summary.errorRate,
+        callLatencyP50Ms: summary.latency.p50,
+        callLatencyP95Ms: summary.latency.p95,
+        blockedAttacks: summary.policyDecisions.deny,
+        falsePositives: 0,
+        pendingApprovals: summary.policyDecisions.require_approval,
+        avgTokenReductionPercent: 0,
+        p50RouterLatencyMs: summary.latency.p50,
+        p95RouterLatencyMs: summary.latency.p95,
+        tokenReductionBySize: [],
+        routerLatencyBySize: [],
+        policyDecisionsBreakdown: summary.policyDecisions,
+        topTools: summary.topTools.map((tool) => ({
+          name: tool.toolName,
+          calls: tool.calls,
+          avgLatencyMs: tool.avgLatencyMs
+        }))
+      };
     } catch (error) {
       if (!DEMO_MODE) throw error;
     }

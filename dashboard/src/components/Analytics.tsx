@@ -62,71 +62,71 @@ export const Analytics: React.FC = () => {
     <div className="space-y-6">
       {/* Top Stat KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Token Reduction */}
+        {/* Call Volume */}
         <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-mono uppercase font-semibold">Prompt Token Reduction</span>
+            <span className="text-xs font-mono uppercase font-semibold">Total Tool Calls</span>
             <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">
               <TrendingDown className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2">
-            <span className="text-2xl font-bold font-mono text-emerald-400">96.6%</span>
-            <span className="text-xs text-slate-400 ml-2 font-mono">at 200 tools</span>
+            <span className="text-2xl font-bold font-mono text-emerald-400">{data.totalRequests.toLocaleString()}</span>
+            <span className="text-xs text-slate-400 ml-2 font-mono">{data.source === "demo" ? "sample" : "recorded"}</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
-            Dynamic discovery exposes only 5 relevant tools vs 200 schemas.
+            {data.totalErrors ?? data.blockedAttacks} failed or denied calls are recorded.
           </p>
         </div>
 
-        {/* Router Latency */}
+        {/* Gateway Call Latency */}
         <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-mono uppercase font-semibold">Router P50 Latency</span>
+            <span className="text-xs font-mono uppercase font-semibold">{data.source === "live" ? "Call Latency P50" : "Router P50 Latency"}</span>
             <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400">
               <Clock className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2">
-            <span className="text-2xl font-bold font-mono text-cyan-400">{data.p50RouterLatencyMs}ms</span>
-            <span className="text-xs text-slate-400 ml-2 font-mono">P95: {data.p95RouterLatencyMs}ms</span>
+            <span className="text-2xl font-bold font-mono text-cyan-400">{data.source === "live" ? data.callLatencyP50Ms : data.p50RouterLatencyMs}ms</span>
+            <span className="text-xs text-slate-400 ml-2 font-mono">P95: {data.source === "live" ? data.callLatencyP95Ms : data.p95RouterLatencyMs}ms</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
-            Sub-millisecond vector indexing with zero LLM query overhead.
+            {data.source === "live" ? "Latency is measured across recorded gateway tool calls." : "Sample router benchmark data."}
           </p>
         </div>
 
-        {/* Security Attack Interception */}
+        {/* Policy Denials */}
         <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-mono uppercase font-semibold">Attack Block Rate</span>
+            <span className="text-xs font-mono uppercase font-semibold">Policy Denials</span>
             <div className="p-2 rounded-lg bg-rose-500/10 text-rose-400">
               <ShieldCheck className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2">
-            <span className="text-2xl font-bold font-mono text-rose-400">100.0%</span>
-            <span className="text-xs text-slate-400 ml-2 font-mono">42/42 intercepted</span>
+            <span className="text-2xl font-bold font-mono text-rose-400">{data.policyDecisionsBreakdown.deny.toLocaleString()}</span>
+            <span className="text-xs text-slate-400 ml-2 font-mono">of {data.totalRequests.toLocaleString()} calls</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
-            Zero-shot prompt injection & schema rug pull defense.
+            A deny decision does not necessarily mean a confirmed attack.
           </p>
         </div>
 
-        {/* False Positive Rate */}
+        {/* Error Rate */}
         <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-mono uppercase font-semibold">False Positive Rate</span>
+            <span className="text-xs font-mono uppercase font-semibold">{data.source === "live" ? "Gateway Error Rate" : "False Positives"}</span>
             <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400">
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2">
-            <span className="text-2xl font-bold font-mono text-purple-400">0.0%</span>
-            <span className="text-xs text-slate-400 ml-2 font-mono">60/60 benign passed</span>
+            <span className="text-2xl font-bold font-mono text-purple-400">{data.source === "live" ? `${((data.errorRate ?? 0) * 100).toFixed(2)}%` : data.falsePositives}</span>
+            <span className="text-xs text-slate-400 ml-2 font-mono">{data.source === "live" ? `${data.totalErrors ?? 0} errors` : "in sample evals"}</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
-            Benign domain terms and queries pass through unhindered.
+            {data.source === "live" ? "This is an operational error rate, not a false-positive rate." : "Sample benchmark count, not a live scanner metric."}
           </p>
         </div>
       </div>
@@ -144,7 +144,7 @@ export const Analytics: React.FC = () => {
             </div>
           </div>
 
-          <div className="h-64">
+          {data.tokenReductionBySize.length ? <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.tokenReductionBySize} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -162,7 +162,7 @@ export const Analytics: React.FC = () => {
                 <Bar dataKey="routedTokens" name="Warden Dynamic" fill="#06b6d4" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </div> : <p className="p-8 text-center text-slate-500 text-sm">Live telemetry does not contain token-routing benchmark data. Run the evaluation suite for these measurements.</p>}
         </div>
 
         {/* Router Latency Trend Chart */}
@@ -176,7 +176,7 @@ export const Analytics: React.FC = () => {
             </div>
           </div>
 
-          <div className="h-64">
+          {data.routerLatencyBySize.length ? <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data.routerLatencyBySize} margin={{ top: 10, right: 15, left: -10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -190,7 +190,7 @@ export const Analytics: React.FC = () => {
                 <Line type="monotone" dataKey="p95Ms" name="P95 Latency (ms)" stroke="#f59e0b" strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
-          </div>
+          </div> : <p className="p-8 text-center text-slate-500 text-sm">No corpus-scaled router benchmark is attached to live telemetry.</p>}
         </div>
 
         {/* Policy Decisions Breakdown */}
@@ -198,7 +198,7 @@ export const Analytics: React.FC = () => {
           <h4 className="text-sm font-bold text-white font-mono mb-1">
             Policy Decision Distribution
           </h4>
-          <p className="text-xs text-slate-400 mb-4">Deterministic policy rule evaluations over 1,420 total calls</p>
+          <p className="text-xs text-slate-400 mb-4">Decision distribution across {data.totalRequests.toLocaleString()} recorded calls</p>
 
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">

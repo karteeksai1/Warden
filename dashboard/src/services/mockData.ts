@@ -588,6 +588,7 @@ export const MOCK_SECURITY_EVENTS: SecurityEvent[] = [
 ];
 
 export const MOCK_ANALYTICS: AnalyticsSummary = {
+  source: "demo",
   totalRequests: 1420,
   blockedAttacks: 42,
   falsePositives: 0,

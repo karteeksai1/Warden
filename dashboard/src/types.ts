@@ -103,7 +103,12 @@ export interface SecurityEvent {
 }
 
 export interface AnalyticsSummary {
+  source?: "live" | "demo";
   totalRequests: number;
+  totalErrors?: number;
+  errorRate?: number;
+  callLatencyP50Ms?: number;
+  callLatencyP95Ms?: number;
   blockedAttacks: number;
   falsePositives: number;
   pendingApprovals: number;
