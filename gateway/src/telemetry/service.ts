@@ -58,6 +58,28 @@ export class TelemetryService {
     });
   }
 
+  async recordTrace(input: NewTraceInput): Promise<TraceRecord> {
+    const id = input.id ?? crypto.randomUUID();
+    const record: TraceRecord = {
+      id,
+      sessionId: input.sessionId,
+      agentId: input.agentId,
+      toolId: input.toolId,
+      toolName: input.toolName,
+      arguments: input.arguments,
+      result: input.result,
+      policyDecision: input.policyDecision,
+      scannerVerdict: input.scannerVerdict,
+      latencyMs: input.latencyMs,
+      tokensIn: input.tokensIn ?? estimateTokens(input.arguments),
+      tokensOut: input.tokensOut ?? estimateTokens(input.result),
+      createdAt: input.createdAt ?? new Date()
+    };
+    await this.db.insertTrace(record);
+    this.notifySubscribers(record);
+    return record;
+  }
+
   private async executeAsyncWrite(record: TraceRecord): Promise<void> {
     try {
       await this.db.insertTrace(record);
