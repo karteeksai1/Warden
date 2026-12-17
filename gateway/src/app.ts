@@ -79,7 +79,7 @@ export function createGatewayApp(
     await transport.handlePostMessage(req, res);
   });
 
-  app.get("/traces", async (req: Request, res: Response) => {
+  app.get("/traces", authMiddleware, async (req: Request, res: Response) => {
     try {
       const limit = req.query.limit ? Number.parseInt(String(req.query.limit), 10) : undefined;
       const offset = req.query.offset ? Number.parseInt(String(req.query.offset), 10) : undefined;
@@ -102,7 +102,7 @@ export function createGatewayApp(
     }
   });
 
-  app.get("/traces/stream", (req: Request, res: Response) => {
+  app.get("/traces/stream", authMiddleware, (req: Request, res: Response) => {
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
@@ -121,11 +121,11 @@ export function createGatewayApp(
     });
   });
 
-  app.get("/traces/sse", (_req: Request, res: Response) => {
+  app.get("/traces/sse", authMiddleware, (_req: Request, res: Response) => {
     res.redirect("/traces/stream");
   });
 
-  app.get("/traces/:id", async (req: Request, res: Response) => {
+  app.get("/traces/:id", authMiddleware, async (req: Request, res: Response) => {
     try {
       const id = String(req.params.id);
       const trace = await telemetryService.getTraceById(id);
@@ -139,7 +139,7 @@ export function createGatewayApp(
     }
   });
 
-  app.get("/approvals", async (req: Request, res: Response) => {
+  app.get("/approvals", authMiddleware, async (req: Request, res: Response) => {
     try {
       const status = req.query.status as ApprovalStatus | undefined;
       const toolName = req.query.toolName ? String(req.query.toolName) : undefined;
@@ -158,7 +158,7 @@ export function createGatewayApp(
     }
   });
 
-  app.get("/approvals/:id", async (req: Request, res: Response) => {
+  app.get("/approvals/:id", authMiddleware, async (req: Request, res: Response) => {
     try {
       const id = String(req.params.id);
       const approval = await telemetryService.getApprovalById(id);
@@ -172,7 +172,7 @@ export function createGatewayApp(
     }
   });
 
-  app.post("/approvals/:id/approve", async (req: Request, res: Response) => {
+  app.post("/approvals/:id/approve", authMiddleware, async (req: Request, res: Response) => {
     try {
       const id = String(req.params.id);
       const decidedBy = req.body?.decided_by ?? req.body?.decidedBy ?? "admin";
@@ -187,7 +187,7 @@ export function createGatewayApp(
     }
   });
 
-  app.post("/approvals/:id/deny", async (req: Request, res: Response) => {
+  app.post("/approvals/:id/deny", authMiddleware, async (req: Request, res: Response) => {
     try {
       const id = String(req.params.id);
       const decidedBy = req.body?.decided_by ?? req.body?.decidedBy ?? "admin";
@@ -202,7 +202,7 @@ export function createGatewayApp(
     }
   });
 
-  app.get("/servers", async (_req: Request, res: Response) => {
+  app.get("/servers", authMiddleware, async (_req: Request, res: Response) => {
     try {
       const health = await downstreamManager.checkHealth();
       const allTools = downstreamManager.getAllTools();
@@ -232,7 +232,7 @@ export function createGatewayApp(
     }
   });
 
-  app.get("/analytics", async (_req: Request, res: Response) => {
+  app.get("/analytics", authMiddleware, async (_req: Request, res: Response) => {
     try {
       const summary = await telemetryService.getAnalytics();
       res.json(summary);
