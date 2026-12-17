@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import { parseEnvironment, createDatabaseClient } from "@warden/shared";
+import { parseEnvironment, createDatabaseClient, closeDatabaseClient } from "@warden/shared";
 import { AuthService } from "./auth.js";
 import { DownstreamManager } from "./downstream.js";
 import { createGatewayApp } from "./app.js";
@@ -70,7 +70,8 @@ async function bootstrap() {
   const shutdown = (signal: string) => {
     process.stdout.write(`Received ${signal}, shutting down gateway\n`);
     httpServer.close(() => {
-      void downstreamManager.disconnectAll().finally(() => process.exit(0));
+      void Promise.allSettled([downstreamManager.disconnectAll(), closeDatabaseClient(dbClient)])
+        .finally(() => process.exit(0));
     });
   };
   process.once("SIGINT", () => shutdown("SIGINT"));
