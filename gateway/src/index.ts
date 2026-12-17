@@ -5,6 +5,7 @@ import { DownstreamManager } from "./downstream.js";
 import { createGatewayApp } from "./app.js";
 import { SecurityScanner } from "./scanner.js";
 import { TelemetryService } from "./telemetry/index.js";
+import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
 
 dotenv.config();
 
@@ -16,10 +17,15 @@ export * from "./app.js";
 export * from "./router.js";
 export * from "./scanner.js";
 export * from "./telemetry/index.js";
+export * from "./policy/redis-policy.js";
 
 async function bootstrap() {
   const env = parseEnvironment(process.env);
   const dbClient = createDatabaseClient(env.DATABASE_URL);
+  const redisPolicy = new RedisPolicyEnforcer(RedisPolicyEnforcer.createClient(env.REDIS_URL), {
+    requestsPerMinute: env.AGENT_REQUESTS_PER_MINUTE,
+    dailyRefundLimitCents: Math.round(env.DAILY_REFUND_CAP_USD * 100)
+  });
   const authService = new AuthService(dbClient);
   const downstreamManager = new DownstreamManager(
     env.DOWNSTREAM_TIMEOUT_MS,
@@ -67,7 +73,7 @@ async function bootstrap() {
     undefined,
     new SecurityScanner(dbClient),
     telemetryService,
-    { maxMcpSessionsPerAgent: env.MAX_MCP_SESSIONS_PER_AGENT }
+    { maxMcpSessionsPerAgent: env.MAX_MCP_SESSIONS_PER_AGENT, policyEnforcer: redisPolicy }
   );
 
   const httpServer = app.listen(env.PORT, () => {
@@ -86,7 +92,7 @@ async function bootstrap() {
       process.stderr.write(`Failed to close MCP sessions: ${error instanceof Error ? error.message : String(error)}\n`);
     }).finally(() => {
       httpServer.close(() => {
-        void Promise.allSettled([downstreamManager.disconnectAll(), telemetryService.flush()])
+        void Promise.allSettled([downstreamManager.disconnectAll(), telemetryService.flush(), redisPolicy.close()])
           .then(() => closeDatabaseClient(dbClient))
           .finally(() => {
             clearTimeout(forceExit);

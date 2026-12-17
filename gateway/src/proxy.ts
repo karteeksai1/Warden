@@ -5,10 +5,12 @@ import { SemanticToolRouter, SEARCH_TOOLS_NAME, SEARCH_TOOLS_DEFINITION, CHECK_A
 import { SecurityScanner } from "./scanner.js";
 import { TelemetryService } from "./telemetry/index.js";
 import { agentCanAccessTool, ToolAccessPrincipal } from "./auth.js";
+import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
 
 export interface SessionContext extends ToolAccessPrincipal {
   sessionId?: string;
   agentId?: string;
+  policyEnforcer?: RedisPolicyEnforcer;
 }
 
 export function createGatewayMcpServer(
@@ -94,6 +96,35 @@ export function createGatewayMcpServer(
         latencyMs: Math.round(performance.now() - startTime)
       });
       return { isError: true, content: [{ type: "text", text: "Tool access denied by gateway policy" }] };
+    }
+
+    if (agentId && sessionContext?.policyEnforcer) {
+      try {
+        const rateCheck = await sessionContext.policyEnforcer.consumeAgentRequest(agentId);
+        if (!rateCheck.allowed) {
+          telemetry?.recordTraceAsync({
+            sessionId,
+            agentId,
+            toolName: name,
+            arguments: args,
+            result: { error: "Agent request rate limit exceeded" },
+            policyDecision: "deny",
+            latencyMs: Math.round(performance.now() - startTime)
+          });
+          return { isError: true, content: [{ type: "text", text: "Tool call denied because the agent rate limit was exceeded" }] };
+        }
+      } catch {
+        telemetry?.recordTraceAsync({
+          sessionId,
+          agentId,
+          toolName: name,
+          arguments: args,
+          result: { error: "Policy store unavailable" },
+          policyDecision: "deny",
+          latencyMs: Math.round(performance.now() - startTime)
+        });
+        return { isError: true, content: [{ type: "text", text: "Tool call denied because the policy service is unavailable" }] };
+      }
     }
 
     if (!gatewayTool && router && scanner) {
@@ -268,6 +299,18 @@ export function createGatewayMcpServer(
 
     if (name === "refunds.issue_refund" || name === "issue_refund") {
       const amount = Number(args?.amount ?? 0);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        telemetry?.recordTraceAsync({
+          sessionId,
+          agentId,
+          toolName: name,
+          arguments: args,
+          result: { error: "Refund amount must be a positive finite number" },
+          policyDecision: "deny",
+          latencyMs: Math.round(performance.now() - startTime)
+        });
+        return { isError: true, content: [{ type: "text", text: "Refund denied because the amount must be a positive number" }] };
+      }
       if (amount > 50) {
         const approvalTrace = await telemetry?.recordTrace({
           sessionId,
@@ -293,6 +336,25 @@ export function createGatewayMcpServer(
         return {
           content: [{ type: "text", text: JSON.stringify(pendingResponse) }]
         };
+      }
+      if (amount > 0 && sessionContext?.policyEnforcer) {
+        try {
+          const quota = await sessionContext.policyEnforcer.reserveDailyRefund(amount);
+          if (!quota.allowed) {
+            telemetry?.recordTraceAsync({
+              sessionId,
+              agentId,
+              toolName: name,
+              arguments: args,
+              result: { error: "Daily refund quota exceeded" },
+              policyDecision: "deny",
+              latencyMs: Math.round(performance.now() - startTime)
+            });
+            return { isError: true, content: [{ type: "text", text: "Refund denied because the shared daily refund limit would be exceeded" }] };
+          }
+        } catch {
+          return { isError: true, content: [{ type: "text", text: "Refund denied because the policy service is unavailable" }] };
+        }
       }
     }
 

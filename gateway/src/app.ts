@@ -8,6 +8,7 @@ import { SemanticToolRouter } from "./router.js";
 import { SecurityScanner } from "./scanner.js";
 import { TelemetryService, ApprovalStatus, PolicyDecision } from "./telemetry/index.js";
 import { computeArgumentsHash } from "./telemetry/database.js";
+import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
 
 function boundedQueryInteger(value: unknown, fallback: number, maximum: number): number {
   if (value === undefined) return fallback;
@@ -26,7 +27,7 @@ export function createGatewayApp(
   router?: SemanticToolRouter,
   scanner?: SecurityScanner,
   telemetry?: TelemetryService,
-  options: { maxMcpSessionsPerAgent?: number } = {}
+  options: { maxMcpSessionsPerAgent?: number; policyEnforcer?: RedisPolicyEnforcer } = {}
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -63,11 +64,13 @@ export function createGatewayApp(
       authService.checkDatabaseHealth()
     ]);
     const unhealthy = Object.entries(downstreamHealth).filter(([, state]) => state.status !== "healthy").map(([name]) => name);
-    const ready = Boolean(router) && databaseReady && unhealthy.length === 0;
+    const policyStoreReady = options.policyEnforcer ? await options.policyEnforcer.checkHealth() : false;
+    const ready = Boolean(router) && databaseReady && policyStoreReady && unhealthy.length === 0;
     res.status(ready ? 200 : 503).json({
       status: ready ? "ready" : "not_ready",
       semantic_router: Boolean(router),
       database: databaseReady ? "healthy" : "unhealthy",
+      policy_store: policyStoreReady ? "healthy" : "unhealthy",
       downstream: downstreamHealth,
       unavailable_servers: unhealthy
     });
@@ -99,7 +102,7 @@ export function createGatewayApp(
       router,
       scanner,
       telemetryService,
-      { sessionId, agentId: agent?.id, role: agent?.role, allowedTools: agent?.allowedTools }
+      { sessionId, agentId: agent?.id, role: agent?.role, allowedTools: agent?.allowedTools, policyEnforcer: options.policyEnforcer }
     );
     await mcpServer.connect(transport);
   });
@@ -278,6 +281,18 @@ export function createGatewayApp(
       if (computeArgumentsHash(pending.arguments) !== pending.argumentsHash) {
         res.status(409).json({ error: "Approval arguments failed integrity verification" });
         return;
+      }
+      if (pending.toolName === "refunds.issue_refund" && options.policyEnforcer) {
+        try {
+          const quota = await options.policyEnforcer.reserveDailyRefund(Number(pending.arguments.amount), pending.id);
+          if (!quota.allowed) {
+            res.status(429).json({ error: "Shared daily refund limit would be exceeded" });
+            return;
+          }
+        } catch {
+          res.status(503).json({ error: "Policy service is unavailable. Approval was not executed." });
+          return;
+        }
       }
       const updated = await telemetryService.approve(id, String(decidedBy));
       if (!updated) {

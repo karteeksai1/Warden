@@ -34,6 +34,7 @@ Warden is an enterprise-grade reverse proxy, security gateway, and governance la
 * **SHA-256 Hashing:** Raw API keys are never stored in plaintext. They are hashed using SHA-256 upon creation and stored in `agents.api_key_hash`.
 * **Flexible Extraction:** Incoming requests provide keys via `x-api-key` header, `Authorization: Bearer <key>`, or `?apiKey=` query parameter.
 * **Middleware Enforcement:** Unauthenticated requests to MCP endpoints (`/sse`, `/message`) are rejected immediately with HTTP 401.
+* **Distributed Policy Limits:** An atomic Redis token bucket limits MCP calls per authenticated agent. Refunds reserve against a shared UTC-day amount cap before direct execution or human-approved execution. Calls are denied when Redis policy checks are unavailable.
 
 ### 3. Multi-Layer Security Scanner
 * **Tool Description Poisoning Detection:** Analyzes registered tool descriptions before publication:
@@ -163,6 +164,8 @@ cp .env.example .env
 ```ini
 NODE_ENV=development
 PORT=3000
+AGENT_REQUESTS_PER_MINUTE=30
+DAILY_REFUND_CAP_USD=1000
 
 NEON_DATABASE_URL=postgresql://user:password@host/neondb?sslmode=require
 REDIS_URL=rediss://default:password@host:6379
