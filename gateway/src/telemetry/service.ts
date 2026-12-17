@@ -86,8 +86,9 @@ export class TelemetryService {
       await this.db.insertTrace(record);
       this.notifySubscribers(record);
     } catch (err) {
+      const safeError = redactData(err instanceof Error ? err.message : String(err)).redactedContent;
       process.stderr.write(
-        `Failed to record telemetry trace asynchronously: ${err instanceof Error ? err.message : String(err)}\n`
+        `Failed to record telemetry trace asynchronously: ${String(safeError)}\n`
       );
     }
   }
