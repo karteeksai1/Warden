@@ -72,7 +72,9 @@ export interface ToolSearchResult {
 
 export interface RouterDatabase {
   findToolById(id: string): Promise<ToolRecord | null>;
+  findToolByName(name: string): Promise<ToolRecord | null>;
   findToolsByIds(ids: string[]): Promise<ToolRecord[]>;
+  findAllTools(): Promise<ToolRecord[]>;
   findCoreTools(): Promise<ToolRecord[]>;
   saveTool(tool: ToolRecord): Promise<ToolRecord>;
 }
@@ -163,6 +165,15 @@ export class DrizzleRouterDatabase implements RouterDatabase {
       return null;
     }
     return this.mapRow(row);
+  }
+
+  async findToolByName(name: string): Promise<ToolRecord | null> {
+    const rows = await this.db.select().from(toolsTable).where(eq(toolsTable.name, name)).limit(1);
+    return rows[0] ? this.mapRow(rows[0]) : null;
+  }
+
+  async findAllTools(): Promise<ToolRecord[]> {
+    return (await this.db.select().from(toolsTable)).map((row) => this.mapRow(row));
   }
 
   async findToolsByIds(ids: string[]): Promise<ToolRecord[]> {
