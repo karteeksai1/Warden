@@ -179,6 +179,22 @@ npm run db:generate
 npm run db:migrate
 ```
 
+### Provisioning agent identities
+
+Create the first administrator key from a trusted terminal after applying migrations. The raw key is printed once, so store it in your secret manager:
+
+```bash
+npm run agent:create -- --name warden-admin --role admin
+```
+
+Create a least-privilege agent with explicit tool grants:
+
+```bash
+npm run agent:create -- --name support-agent --role agent --tools "orders.*,kb.search_policy,refunds.get_refund_status"
+```
+
+Agents connect to the gateway at `http://localhost:3000/sse` with the API key in the `x-api-key` header. Operators can review registered tools through `GET /tools`. An administrator approves a tool schema with `POST /tools/:id/approve` and quarantines a tool with `POST /tools/:id/quarantine`.
+
 ### Running Locally
 
 Run all services concurrently (Gateway, Downstream Servers, and Dashboard):
