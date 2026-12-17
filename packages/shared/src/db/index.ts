@@ -10,7 +10,7 @@ export function createDatabaseClient(connectionString: string, options: { maxCon
     max: options.maxConnections ?? 10,
     connectionTimeoutMillis: options.connectionTimeoutMs ?? 5_000,
     idleTimeoutMillis: 30_000,
-    ssl: connectionString.includes("sslmode=require") ? { rejectUnauthorized: false } : undefined
+    ssl: connectionString.includes("sslmode=require") ? { rejectUnauthorized: true } : undefined
   });
 
   return drizzle(pool, { schema });
