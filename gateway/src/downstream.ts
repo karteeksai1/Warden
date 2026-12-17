@@ -178,7 +178,7 @@ export class DownstreamManager {
       const result = await serverState.client.callTool({
         name: namespacedTool.originalName,
         arguments: args
-      });
+      }, undefined, { timeout: this.requestTimeoutMs });
       return result as CallToolResult;
     } catch (error) {
       serverState.status = "unhealthy";
