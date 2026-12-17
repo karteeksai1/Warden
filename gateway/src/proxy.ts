@@ -298,10 +298,11 @@ export function createGatewayMcpServer(
     }
 
     try {
-      const sanitizedArgs = scanner
-        ? (scanner.redactSensitiveData(args).redactedContent as Record<string, unknown>)
-        : (args ?? {}) as Record<string, unknown>;
-      const result = await downstreamManager.callTool(name, sanitizedArgs ?? {});
+      const toolArgs = (args ?? {}) as Record<string, unknown>;
+      const traceArgs = scanner
+        ? scanner.redactSensitiveData(toolArgs).redactedContent as Record<string, unknown>
+        : toolArgs;
+      const result = await downstreamManager.callTool(name, toolArgs);
 
       if (scanner) {
         const outputVerdict = scanner.scanAndSanitizeOutput(result);
@@ -312,7 +313,7 @@ export function createGatewayMcpServer(
             sessionId,
             agentId,
             toolName: name,
-            arguments: sanitizedArgs,
+            arguments: traceArgs,
             result: outputVerdict,
             policyDecision: "deny",
             scannerVerdict: outputVerdict,
@@ -334,7 +335,7 @@ export function createGatewayMcpServer(
           sessionId,
           agentId,
           toolName: name,
-          arguments: sanitizedArgs,
+          arguments: traceArgs,
           result: outputVerdict.sanitizedContent,
           policyDecision: "allow",
           scannerVerdict: outputVerdict,
@@ -349,7 +350,7 @@ export function createGatewayMcpServer(
         sessionId,
         agentId,
         toolName: name,
-        arguments: sanitizedArgs,
+        arguments: traceArgs,
         result,
         policyDecision: "allow",
         latencyMs
