@@ -152,18 +152,30 @@ export function createGatewayMcpServer(
         const query = String(args?.query ?? "");
         const topK = typeof args?.top_k === "number" ? args.top_k : 5;
         const searchResult = await router.searchTools(query, topK);
+        const safeDiscoveredTools = [];
+        for (const tool of searchResult.tools) {
+          const verdict = scanner ? await scanner.scanToolDescription(tool.description, tool.name) : { safe: true };
+          if (verdict.safe && agentCanAccessTool(sessionContext, tool.name)) safeDiscoveredTools.push(tool);
+          else if (!verdict.safe) await router.quarantineTool(tool.id);
+        }
+        const safeCoreTools = [];
+        for (const tool of searchResult.coreTools) {
+          const verdict = scanner ? await scanner.scanToolDescription(tool.description, tool.name) : { safe: true };
+          if (verdict.safe && agentCanAccessTool(sessionContext, tool.name)) safeCoreTools.push(tool);
+          else if (!verdict.safe) await router.quarantineTool(tool.id);
+        }
         const searchResponse = {
           content: [
             {
               type: "text",
               text: JSON.stringify({
                 query: searchResult.query,
-                discovered_tools: searchResult.tools.filter((t) => agentCanAccessTool(sessionContext, t.name)).map((t) => ({
+                discovered_tools: safeDiscoveredTools.map((t) => ({
                   name: t.name,
                   description: t.description,
                   arguments: Object.keys((t.inputSchema as { properties?: Record<string, unknown> })?.properties ?? {})
                 })),
-                core_tools: searchResult.coreTools.filter((t) => agentCanAccessTool(sessionContext, t.name)).map((t) => t.name)
+                core_tools: safeCoreTools.map((t) => t.name)
               })
             }
           ]
