@@ -18,12 +18,20 @@ export const ApprovalsQueue: React.FC = () => {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchApprovals = async () => {
     setIsLoading(true);
-    const data = await api.getApprovals();
-    setApprovals(data);
-    setIsLoading(false);
+    setLoadError(null);
+    try {
+      const data = await api.getApprovals();
+      setApprovals(data);
+    } catch (error) {
+      setApprovals([]);
+      setLoadError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -33,12 +41,10 @@ export const ApprovalsQueue: React.FC = () => {
   const handleDecision = async (id: string, decision: "approved" | "rejected") => {
     try {
       setProcessingId(id);
-      await api.decideApproval(id, decision);
-      setActionMessage(
-        decision === "approved"
-          ? `Approval request ${id} approved. Gateway executed downstream call with verified SHA-256 hash.`
-          : `Approval request ${id} rejected.`
-      );
+      const updated = await api.decideApproval(id, decision);
+      setActionMessage(decision === "approved"
+        ? `Gateway reports approval ${id} as ${updated.status}.`
+        : `Approval request ${id} rejected.`);
       await fetchApprovals();
       setTimeout(() => setActionMessage(null), 5000);
     } catch (error) {
@@ -108,7 +114,11 @@ export const ApprovalsQueue: React.FC = () => {
 
       {/* Approvals Cards Grid */}
       <div className="grid grid-cols-1 gap-4">
-        {filteredApprovals.length === 0 ? (
+        {loadError ? (
+          <div role="alert" className="bg-rose-950/40 border border-rose-700 rounded-xl p-6 text-rose-200 text-sm">
+            Unable to load live approvals. {loadError} Set a valid operator or administrator API key above.
+          </div>
+        ) : filteredApprovals.length === 0 ? (
           <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-12 text-center text-slate-500 text-sm">
             No approval requests found for category: <span className="font-semibold text-slate-300">{activeTab}</span>.
           </div>
@@ -167,11 +177,10 @@ export const ApprovalsQueue: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-slate-400 font-mono">
                         <span className="flex items-center gap-1">
                           <User className="w-3.5 h-3.5 text-slate-500" />
-                          {appr.agentName}
+                        {appr.agentName ?? appr.requesterAgentId ?? "Unknown agent"}
                         </span>
                         <span>•</span>
-                        <span>Session: {appr.sessionId}</span>
-                        <span>•</span>
+                        {appr.sessionId && <><span>Session: {appr.sessionId}</span><span>•</span></>}
                         <span>ID: {appr.id}</span>
                       </div>
                     </div>

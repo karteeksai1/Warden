@@ -25,8 +25,31 @@ let localTools: ToolItem[] = [...MOCK_TOOLS];
 let localSecurityEvents: SecurityEvent[] = [...MOCK_SECURITY_EVENTS];
 const localAnalytics: AnalyticsSummary = { ...MOCK_ANALYTICS };
 const localSessions: Record<string, SessionReplayData> = { ...MOCK_SESSION_REPLAYS };
+const OPERATOR_KEY_STORAGE_KEY = "warden.operatorApiKey";
+
+function gatewayFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const operatorKey = typeof window === "undefined" ? null : window.sessionStorage.getItem(OPERATOR_KEY_STORAGE_KEY);
+  const headers = new Headers(init.headers);
+  if (operatorKey) headers.set("x-api-key", operatorKey);
+  return fetch(input, { ...init, headers });
+}
+
+async function responseError(response: Response): Promise<Error> {
+  const body = await response.json().catch(() => null) as { error?: string; message?: string } | null;
+  return new Error(body?.error ?? body?.message ?? `Gateway request failed with HTTP ${response.status}`);
+}
 
 export const api = {
+  getOperatorKey(): string {
+    return typeof window === "undefined" ? "" : window.sessionStorage.getItem(OPERATOR_KEY_STORAGE_KEY) ?? "";
+  },
+
+  setOperatorKey(key: string): void {
+    if (typeof window === "undefined") return;
+    if (key.trim()) window.sessionStorage.setItem(OPERATOR_KEY_STORAGE_KEY, key.trim());
+    else window.sessionStorage.removeItem(OPERATOR_KEY_STORAGE_KEY);
+  },
+
   // Check if live backend gateway is online
   async checkGatewayHealth(): Promise<{ online: boolean; version?: string; toolsCount?: number }> {
     try {
@@ -61,82 +84,22 @@ export const api = {
 
   // Approvals Queue
   async getApprovals(): Promise<ApprovalRecord[]> {
-    try {
-      const res = await fetch("/api/approvals", { signal: AbortSignal.timeout(1500) });
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Fallback
-    }
-    return [...localApprovals];
+    const res = await gatewayFetch("/api/approvals", { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw await responseError(res);
+    return await res.json();
   },
 
   async decideApproval(
     approvalId: string,
-    decision: "approved" | "rejected",
-    decidedBy: string = "admin@warden.dev"
+    decision: "approved" | "rejected"
   ): Promise<ApprovalRecord> {
-    try {
-      const res = await fetch(`/api/approvals/${approvalId}/decide`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision, decidedBy })
-      });
-      if (res.ok) {
-        const updated = await res.json();
-        localApprovals = localApprovals.map((a) => (a.id === approvalId ? updated : a));
-        return updated;
-      }
-    } catch {
-      // Fallback
-    }
-
-    // Local mutation
-    let updated: ApprovalRecord | undefined;
-    localApprovals = localApprovals.map((item) => {
-      if (item.id === approvalId) {
-        updated = {
-          ...item,
-          status: decision,
-          decidedBy,
-          decidedAt: new Date().toISOString()
-        };
-        return updated;
-      }
-      return item;
+    const action = decision === "approved" ? "approve" : "deny";
+    const res = await gatewayFetch(`/api/approvals/${encodeURIComponent(approvalId)}/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" }
     });
-
-    if (!updated) {
-      throw new Error(`Approval ${approvalId} not found`);
-    }
-
-    // If approved, simulate downstream execution trace
-    if (decision === "approved") {
-      const executedTrace: TraceRecord = {
-        id: `trc-exec-${Date.now()}`,
-        sessionId: updated.sessionId,
-        agentId: "agent-gateway-exec",
-        agentName: "Warden-Approval-Executor",
-        toolName: updated.toolName,
-        arguments: updated.arguments,
-        result: {
-          status: "executed",
-          payout_status: "settled",
-          executed_at: new Date().toISOString()
-        },
-        policyDecision: "allow",
-        policyReason: `Approved by human administrator (${decidedBy})`,
-        scannerVerdict: { isClean: true, flags: [] },
-        latencyMs: 24,
-        tokensIn: 110,
-        tokensOut: 75,
-        createdAt: new Date().toISOString()
-      };
-      localTraces = [executedTrace, ...localTraces];
-    }
-
-    return updated;
+    if (!res.ok) throw await responseError(res);
+    return await res.json();
   },
 
   // Servers
@@ -166,90 +129,20 @@ export const api = {
   },
 
   async toggleQuarantine(toolId: string, quarantined: boolean): Promise<ToolItem> {
-    try {
-      const res = await fetch(`/api/tools/${toolId}/quarantine`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quarantined })
-      });
-      if (res.ok) {
-        const updated = await res.json();
-        localTools = localTools.map((t) => (t.id === toolId ? updated : t));
-        return updated;
-      }
-    } catch {
-      // Fallback
-    }
-
-    // Local mutation
-    let updated: ToolItem | undefined;
-    localTools = localTools.map((t) => {
-      if (t.id === toolId) {
-        updated = { ...t, quarantined, updatedAt: new Date().toISOString() };
-        return updated;
-      }
-      return t;
-    });
-
-    if (!updated) {
-      throw new Error(`Tool ${toolId} not found`);
-    }
-
-    // Record audit event
-    const event: SecurityEvent = {
-      id: `sec-q-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      type: "rug_pull",
-      severity: quarantined ? "HIGH" : "LOW",
-      targetTool: updated.name,
-      agentName: "AdminConsole",
-      sessionId: "admin-session",
-      summary: quarantined
-        ? `Tool '${updated.name}' manually placed in quarantine`
-        : `Tool '${updated.name}' released from quarantine`,
-      payloadSnippet: `Admin updated quarantine state to ${quarantined}`,
-      actionTaken: quarantined ? "quarantined" : "alerted",
-      details: {}
-    };
-    localSecurityEvents = [event, ...localSecurityEvents];
-
-    return updated;
+    if (!quarantined) throw new Error("The gateway does not currently support removing a tool from quarantine");
+    const res = await gatewayFetch(`/api/tools/${encodeURIComponent(toolId)}/quarantine`, { method: "POST" });
+    if (!res.ok) throw await responseError(res);
+    return await res.json();
   },
 
   async approveToolSchemaHash(toolId: string): Promise<ToolItem> {
-    try {
-      const res = await fetch(`/api/tools/${toolId}/approve-hash`, {
-        method: "POST"
-      });
-      if (res.ok) {
-        const updated = await res.json();
-        localTools = localTools.map((t) => (t.id === toolId ? updated : t));
-        return updated;
-      }
-    } catch {
-      // Fallback
-    }
-
-    // Local mutation
-    let updated: ToolItem | undefined;
-    localTools = localTools.map((t) => {
-      if (t.id === toolId) {
-        updated = {
-          ...t,
-          approvedHash: t.schemaHash,
-          hashStatus: "verified",
-          quarantined: false,
-          updatedAt: new Date().toISOString()
-        };
-        return updated;
-      }
-      return t;
+    const res = await gatewayFetch(`/api/tools/${encodeURIComponent(toolId)}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_core: false })
     });
-
-    if (!updated) {
-      throw new Error(`Tool ${toolId} not found`);
-    }
-    return updated;
+    if (!res.ok) throw await responseError(res);
+    return await res.json();
   },
 
   // Security Events

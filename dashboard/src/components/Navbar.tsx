@@ -25,6 +25,9 @@ interface NavbarProps {
   securityAlertsCount: number;
   isLiveConnected: boolean;
   onRefresh: () => void;
+  operatorKey: string;
+  onOperatorKeyChange: (key: string) => void;
+  onSaveOperatorKey: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -33,7 +36,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   pendingApprovalsCount,
   securityAlertsCount,
   isLiveConnected,
-  onRefresh
+  onRefresh,
+  operatorKey,
+  onOperatorKeyChange,
+  onSaveOperatorKey
 }) => {
   const tabs: Array<{
     key: TabKey;
@@ -102,6 +108,25 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Status & Indicators */}
           <div className="flex items-center gap-4">
+            <div className="hidden lg:flex items-center gap-2">
+              <input
+                type="password"
+                autoComplete="off"
+                aria-label="Operator or administrator API key"
+                placeholder="Operator API key"
+                value={operatorKey}
+                onChange={(event) => onOperatorKeyChange(event.target.value)}
+                className="w-44 px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-slate-200 placeholder:text-slate-500"
+              />
+              <button
+                type="button"
+                onClick={onSaveOperatorKey}
+                title="Store the key in this browser tab's session storage"
+                className="px-2 py-1 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 text-xs"
+              >
+                Set key
+              </button>
+            </div>
             <button
               onClick={onRefresh}
               title="Click to check live backend connection"
@@ -110,13 +135,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               {isLiveConnected ? (
                 <>
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-emerald-400 font-medium">Gateway Live</span>
+                  <span className="text-emerald-400 font-medium">Gateway Reachable</span>
                   <Wifi className="w-3.5 h-3.5 text-emerald-400 ml-0.5" />
                 </>
               ) : (
                 <>
                   <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  <span className="text-slate-300 font-medium">Mock Mode (Offline Fallback)</span>
+                  <span className="text-slate-300 font-medium">Gateway Offline • sample data</span>
                   <WifiOff className="w-3.5 h-3.5 text-slate-400 ml-0.5" />
                 </>
               )}

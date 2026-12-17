@@ -30,9 +30,10 @@ export interface TraceRecord {
 
 export interface ApprovalRecord {
   id: string;
-  traceId: string;
-  sessionId: string;
-  agentName: string;
+  traceId?: string;
+  sessionId?: string;
+  requesterAgentId?: string;
+  agentName?: string;
   toolName: string;
   arguments: Record<string, unknown>;
   argumentsHash: string;

@@ -37,6 +37,7 @@ export const App: React.FC = () => {
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(2);
   const [securityAlertsCount, setSecurityAlertsCount] = useState(3);
   const [isLiveConnected, setIsLiveConnected] = useState(false);
+  const [operatorKey, setOperatorKey] = useState(api.getOperatorKey());
 
   const handleSelectTab = (tab: TabKey) => {
     setActiveTab(tab);
@@ -52,11 +53,16 @@ export const App: React.FC = () => {
     setIsLiveConnected(health.online);
 
     const [approvals, events] = await Promise.all([
-      api.getApprovals(),
-      api.getSecurityEvents()
+      api.getApprovals().then((value) => ({ status: "fulfilled" as const, value })).catch(() => ({ status: "rejected" as const })),
+      api.getSecurityEvents().then((value) => ({ status: "fulfilled" as const, value })).catch(() => ({ status: "rejected" as const }))
     ]);
-    setPendingApprovalsCount(approvals.filter((a) => a.status === "pending").length);
-    setSecurityAlertsCount(events.filter((e) => e.severity === "CRITICAL" || e.severity === "HIGH").length);
+    if (approvals.status === "fulfilled") setPendingApprovalsCount(approvals.value.filter((a) => a.status === "pending").length);
+    if (events.status === "fulfilled") setSecurityAlertsCount(events.value.filter((e) => e.severity === "CRITICAL" || e.severity === "HIGH").length);
+  };
+
+  const saveOperatorKey = () => {
+    api.setOperatorKey(operatorKey);
+    void checkStatus();
   };
 
   useEffect(() => {
@@ -83,6 +89,9 @@ export const App: React.FC = () => {
         securityAlertsCount={securityAlertsCount}
         isLiveConnected={isLiveConnected}
         onRefresh={checkStatus}
+        operatorKey={operatorKey}
+        onOperatorKeyChange={setOperatorKey}
+        onSaveOperatorKey={saveOperatorKey}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
