@@ -1,5 +1,5 @@
 export type PolicyDecision = "allow" | "deny" | "require_approval";
-export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "executed";
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "executing" | "executed";
 export type HashIntegrityStatus = "verified" | "mismatched" | "unapproved";
 export type SecurityEventType = "prompt_injection" | "rug_pull" | "pii_redaction" | "poisoned_description" | "rate_limit_breach";
 export type SeverityLevel = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
