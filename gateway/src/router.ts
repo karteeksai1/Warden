@@ -61,6 +61,7 @@ export interface ToolRegistrationInput {
   autoApprove?: boolean;
   quarantined?: boolean;
   isCore?: boolean;
+  index?: boolean;
 }
 
 export interface ToolSearchResult {
@@ -420,7 +421,7 @@ export class SemanticToolRouter {
 
     const embeddingText = buildToolEmbeddingText(saved.name, saved.description, argumentNames);
 
-    await withExponentialBackoff(
+    if (input.index !== false) await withExponentialBackoff(
       () =>
         this.pineconeIndex.upsertRecords({
           records: [
