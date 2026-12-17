@@ -222,7 +222,8 @@ export function createGatewayApp(
   app.post("/approvals/:id/approve", operatorMiddleware, async (req: Request, res: Response) => {
     try {
       const id = String(req.params.id);
-      const decidedBy = req.body?.decided_by ?? req.body?.decidedBy ?? "admin";
+      const operator = (req as Request & { agent?: { id: string; name: string } }).agent;
+      const decidedBy = operator?.name ?? "admin";
       const pending = await telemetryService.getApprovalById(id);
       if (!pending) {
         res.status(404).json({ error: `Approval not found: ${id}` });
@@ -230,6 +231,34 @@ export function createGatewayApp(
       }
       if (pending.status !== "pending") {
         res.status(409).json({ error: `Approval is already ${pending.status}` });
+        return;
+      }
+      if (!router || !scanner) {
+        res.status(503).json({ error: "Secure tool registry is required to execute an approval" });
+        return;
+      }
+      if (!pending.requesterAgentId || !await authService.agentHasToolAccess(pending.requesterAgentId, pending.toolName)) {
+        res.status(403).json({ error: "Requesting agent no longer has access to this tool" });
+        return;
+      }
+      const registeredTool = await router.findToolByName(pending.toolName);
+      const downstreamTool = downstreamManager.getTool(pending.toolName);
+      if (!registeredTool || !downstreamTool || !router.isToolApprovedAndSafe(registeredTool)) {
+        res.status(409).json({ error: "Tool is no longer approved for execution" });
+        return;
+      }
+      const schemaVerdict = await scanner.verifyToolSchema(registeredTool.id, {
+        name: downstreamTool.namespacedName,
+        description: downstreamTool.description,
+        inputSchema: downstreamTool.inputSchema
+      });
+      if (!schemaVerdict.safe) {
+        res.status(409).json({ error: "Tool schema integrity verification failed" });
+        return;
+      }
+      const inputVerdict = scanner.scanForInjection(pending.arguments);
+      if (inputVerdict.hasInjection) {
+        res.status(409).json({ error: "Approval arguments failed security scanning" });
         return;
       }
       if (computeArgumentsHash(pending.arguments) !== pending.argumentsHash) {
@@ -252,7 +281,8 @@ export function createGatewayApp(
   app.post("/approvals/:id/deny", operatorMiddleware, async (req: Request, res: Response) => {
     try {
       const id = String(req.params.id);
-      const decidedBy = req.body?.decided_by ?? req.body?.decidedBy ?? "admin";
+      const operator = (req as Request & { agent?: { name: string } }).agent;
+      const decidedBy = operator?.name ?? "admin";
       const updated = await telemetryService.deny(id, String(decidedBy));
       if (!updated) {
         res.status(404).json({ error: `Approval not found: ${id}` });
