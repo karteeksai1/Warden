@@ -38,15 +38,25 @@ export function createGatewayApp(
   const telemetryService = telemetry ?? new TelemetryService();
 
   app.get("/health", async (_req: Request, res: Response) => {
-    const downstreamHealth = await downstreamManager.checkHealth();
     const tools = downstreamManager.getAllTools();
 
     res.json({
       status: "healthy",
       gateway: "warden",
       version: "0.1.0",
-      tools_count: tools.length,
-      downstream: downstreamHealth
+      tools_count: tools.length
+    });
+  });
+
+  app.get("/ready", async (_req: Request, res: Response) => {
+    const downstreamHealth = await downstreamManager.checkHealth();
+    const unhealthy = Object.entries(downstreamHealth).filter(([, state]) => state.status !== "healthy").map(([name]) => name);
+    const ready = Boolean(router) && unhealthy.length === 0;
+    res.status(ready ? 200 : 503).json({
+      status: ready ? "ready" : "not_ready",
+      semantic_router: Boolean(router),
+      downstream: downstreamHealth,
+      unavailable_servers: unhealthy
     });
   });
 
