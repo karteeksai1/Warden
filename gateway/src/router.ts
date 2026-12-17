@@ -358,7 +358,7 @@ export class SemanticToolRouter {
   private readonly database: RouterDatabase;
   private readonly pineconeIndex: PineconeIndexOperations;
   private readonly backoffOptions: BackoffOptions;
-  private onToolListChangedCallback?: () => Promise<void> | void;
+  private readonly toolListChangedCallbacks = new Set<() => Promise<void> | void>();
   private activeDiscoveredTools: Map<string, ToolRecord> = new Map();
 
   constructor(
@@ -373,11 +373,21 @@ export class SemanticToolRouter {
       this.database = new DrizzleRouterDatabase(database);
     }
     this.backoffOptions = options.backoffOptions ?? {};
-    this.onToolListChangedCallback = options.onToolListChanged;
+    if (options.onToolListChanged) this.toolListChangedCallbacks.add(options.onToolListChanged);
   }
 
   setNotificationHandler(callback: () => Promise<void> | void): void {
-    this.onToolListChangedCallback = callback;
+    this.toolListChangedCallbacks.clear();
+    this.toolListChangedCallbacks.add(callback);
+  }
+
+  subscribeNotificationHandler(callback: () => Promise<void> | void): () => void {
+    this.toolListChangedCallbacks.add(callback);
+    return () => this.toolListChangedCallbacks.delete(callback);
+  }
+
+  private async notifyToolListChanged(): Promise<void> {
+    await Promise.all(Array.from(this.toolListChangedCallbacks, async (callback) => callback()));
   }
 
   async registerTool(input: ToolRegistrationInput): Promise<ToolRecord> {
@@ -481,9 +491,7 @@ export class SemanticToolRouter {
       this.activeDiscoveredTools.set(tool.name, tool);
     }
 
-    if (this.onToolListChangedCallback) {
-      await this.onToolListChangedCallback();
-    }
+    await this.notifyToolListChanged();
 
     return {
       query,
@@ -527,7 +535,7 @@ export class SemanticToolRouter {
     tool.quarantined = false;
     if (isCore !== undefined) tool.isCore = isCore;
     const saved = await this.database.saveTool(tool);
-    await this.onToolListChangedCallback?.();
+    await this.notifyToolListChanged();
     return saved;
   }
 
@@ -537,7 +545,7 @@ export class SemanticToolRouter {
     tool.quarantined = true;
     const saved = await this.database.saveTool(tool);
     this.activeDiscoveredTools.delete(tool.name);
-    await this.onToolListChangedCallback?.();
+    await this.notifyToolListChanged();
     return saved;
   }
 
