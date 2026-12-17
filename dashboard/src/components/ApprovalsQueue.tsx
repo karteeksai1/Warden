@@ -54,6 +54,24 @@ export const ApprovalsQueue: React.FC = () => {
     }
   };
 
+  const handleReconciliation = async (id: string, outcome: "executed" | "not_executed") => {
+    const message = outcome === "executed"
+      ? "Confirm that the downstream action executed. This only records the outcome and will not call the tool again."
+      : "Confirm that the downstream action did not execute. This only records the outcome and will not retry the tool.";
+    if (!window.confirm(message)) return;
+    try {
+      setProcessingId(id);
+      const updated = await api.reconcileApprovalExecution(id, outcome);
+      setActionMessage(`Approval ${id} reconciled as ${updated.status} by ${updated.reconciledBy ?? "the administrator"}.`);
+      await fetchApprovals();
+      setTimeout(() => setActionMessage(null), 5000);
+    } catch (error) {
+      setActionMessage(`Reconciliation failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
   const filteredApprovals = approvals.filter((appr) => {
     if (activeTab === "all") return true;
     return appr.status === activeTab;
@@ -77,7 +95,7 @@ export const ApprovalsQueue: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <div className="flex bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs">
-            {(["pending", "executing", "approved", "rejected", "all"] as const).map((tab) => (
+            {(["pending", "executing", "executed", "execution_failed", "rejected", "all"] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -204,10 +222,31 @@ export const ApprovalsQueue: React.FC = () => {
                         <Check className="w-4 h-4" /> Approve & Execute
                       </button>
                     </div>
+                  ) : appr.status === "executing" ? (
+                    <div className="text-right space-y-2">
+                      <div className="text-xs text-amber-300">Admin reconciliation required</div>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <button
+                          onClick={() => handleReconciliation(appr.id, "executed")}
+                          disabled={isProcessing}
+                          className="px-3 py-2 rounded-lg bg-emerald-700/80 text-white border border-emerald-500/40 text-xs disabled:opacity-50"
+                        >
+                          Confirm executed
+                        </button>
+                        <button
+                          onClick={() => handleReconciliation(appr.id, "not_executed")}
+                          disabled={isProcessing}
+                          className="px-3 py-2 rounded-lg bg-rose-900/60 text-rose-200 border border-rose-500/40 text-xs disabled:opacity-50"
+                        >
+                          Confirm not executed
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <div className="text-right text-xs font-mono text-slate-400">
                       <div>Decided by: <span className="text-slate-200">{appr.decidedBy ?? "Admin"}</span></div>
                       <div>At: {appr.decidedAt ? new Date(appr.decidedAt).toLocaleString() : "N/A"}</div>
+                      {appr.reconciledBy && <div>Reconciled by: <span className="text-slate-200">{appr.reconciledBy}</span></div>}
                     </div>
                   )}
                 </div>

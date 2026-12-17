@@ -102,6 +102,19 @@ export const api = {
     return await res.json();
   },
 
+  async reconcileApprovalExecution(
+    approvalId: string,
+    outcome: "executed" | "not_executed"
+  ): Promise<ApprovalRecord> {
+    const res = await gatewayFetch(`/api/approvals/${encodeURIComponent(approvalId)}/reconcile`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ outcome })
+    });
+    if (!res.ok) throw await responseError(res);
+    return await res.json();
+  },
+
   // Servers
   async getServers(): Promise<ServerRecord[]> {
     try {
