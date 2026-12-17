@@ -118,8 +118,7 @@ export function createGatewayApp(
       });
       res.json(traces);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      res.status(message.includes("last active administrator") ? 409 : 500).json({ error: message });
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
     }
   });
 
@@ -293,7 +292,8 @@ export function createGatewayApp(
       }
       res.status(204).end();
     } catch (error) {
-      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+      const message = error instanceof Error ? error.message : String(error);
+      res.status(message.includes("last active administrator") ? 409 : 500).json({ error: message });
     }
   });
 
