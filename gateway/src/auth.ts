@@ -8,7 +8,9 @@ export function hashApiKey(apiKey: string): string {
   return crypto.createHash("sha256").update(apiKey).digest("hex");
 }
 
-export function agentCanAccessTool(agent: AuthenticatedAgent | undefined, toolName: string): boolean {
+export type ToolAccessPrincipal = Pick<AuthenticatedAgent, "role" | "allowedTools">;
+
+export function agentCanAccessTool(agent: ToolAccessPrincipal | undefined, toolName: string): boolean {
   if (!agent) return false;
   if (agent.role === "admin" || agent.role === "operator") return true;
   return (agent.allowedTools ?? []).some((pattern) => {
