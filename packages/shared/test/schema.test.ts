@@ -76,6 +76,6 @@ describe("Database Schema Definitions", () => {
     expect(serverTransportEnum.enumValues).toEqual(["http", "stdio"]);
     expect(serverStatusEnum.enumValues).toEqual(["healthy", "unhealthy", "disabled"]);
     expect(policyDecisionEnum.enumValues).toEqual(["allow", "deny", "require_approval"]);
-    expect(approvalStatusEnum.enumValues).toEqual(["pending", "approved", "rejected", "expired", "executed"]);
+    expect(approvalStatusEnum.enumValues).toEqual(["pending", "approved", "rejected", "expired", "executing", "executed", "execution_failed"]);
   });
 });

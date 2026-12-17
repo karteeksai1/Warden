@@ -387,7 +387,10 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
     });
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    const gatewayServer = createGatewayMcpServer(downstreamManager, router);
+    const gatewayServer = createGatewayMcpServer(downstreamManager, router, undefined, undefined, {
+      role: "admin",
+      allowedTools: []
+    });
     await gatewayServer.connect(serverTransport);
 
     const client = new Client({ name: "test-agent", version: "0.1.0" });

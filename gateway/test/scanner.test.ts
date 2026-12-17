@@ -457,7 +457,10 @@ describe("Security Scanner: Gateway Proxy Pipeline Integration", () => {
     await downstreamManager.connectServer("orders", clientTransport);
 
     const scanner = new SecurityScanner();
-    const gatewayServer = createGatewayMcpServer(downstreamManager, undefined, scanner);
+    const gatewayServer = createGatewayMcpServer(downstreamManager, undefined, scanner, undefined, {
+      role: "admin",
+      allowedTools: []
+    });
     const [gatewayClientTransport, gatewayServerTransport] = InMemoryTransport.createLinkedPair();
     const gatewayClient = new Client({ name: "test-agent", version: "1.0.0" }, { capabilities: {} });
     await gatewayServer.connect(gatewayServerTransport);
@@ -485,7 +488,10 @@ describe("Security Scanner: Gateway Proxy Pipeline Integration", () => {
     await downstreamManager.connectServer("orders", clientTransport);
 
     const scanner = new SecurityScanner();
-    const gatewayServer = createGatewayMcpServer(downstreamManager, undefined, scanner);
+    const gatewayServer = createGatewayMcpServer(downstreamManager, undefined, scanner, undefined, {
+      role: "admin",
+      allowedTools: []
+    });
     const [gatewayClientTransport, gatewayServerTransport] = InMemoryTransport.createLinkedPair();
     const gatewayClient = new Client({ name: "test-agent", version: "1.0.0" }, { capabilities: {} });
     await gatewayServer.connect(gatewayServerTransport);
