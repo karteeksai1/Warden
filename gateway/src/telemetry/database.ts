@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { desc, eq, and } from "drizzle-orm";
+import { desc, eq, and, gt } from "drizzle-orm";
 import { DatabaseClient, traces as tracesTable, approvals as approvalsTable } from "@warden/shared";
 import {
   TraceRecord,
@@ -182,6 +182,12 @@ export class InMemoryTelemetryDatabase implements TelemetryDatabase {
   ): Promise<ApprovalRecord | null> {
     const existing = this.approvals.get(id);
     if (!existing) {
+      return null;
+    }
+    if (existing.status !== "pending" || existing.expiresAt <= new Date()) {
+      if (existing.status === "pending" && existing.expiresAt <= new Date()) {
+        this.approvals.set(id, { ...existing, status: "expired" });
+      }
       return null;
     }
 
@@ -385,7 +391,7 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
         decidedBy: decidedBy ?? null,
         decidedAt: now
       })
-      .where(eq(approvalsTable.id, id))
+      .where(and(eq(approvalsTable.id, id), eq(approvalsTable.status, "pending"), gt(approvalsTable.expiresAt, now)))
       .returning();
 
     const r = rows[0];
