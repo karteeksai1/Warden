@@ -4,8 +4,8 @@ export const authenticatedAgentSchema = z.object({
   id: z.string(),
   name: z.string(),
   apiKeyHash: z.string(),
-  role: z.enum(["agent", "operator", "admin"]).default("agent"),
-  allowedTools: z.array(z.string()).default([])
+  role: z.enum(["agent", "operator", "admin"]).optional(),
+  allowedTools: z.array(z.string()).optional()
 });
 
 export type AuthenticatedAgent = z.infer<typeof authenticatedAgentSchema>;
