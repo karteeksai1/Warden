@@ -21,7 +21,8 @@ export function createGatewayApp(
   downstreamManager: DownstreamManager,
   router?: SemanticToolRouter,
   scanner?: SecurityScanner,
-  telemetry?: TelemetryService
+  telemetry?: TelemetryService,
+  options: { maxMcpSessionsPerAgent?: number } = {}
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -69,13 +70,19 @@ export function createGatewayApp(
   });
 
   app.get("/sse", authMiddleware, async (req: Request, res: Response) => {
-    const transport = new SSEServerTransport("/message", res);
-    const sessionId = transport.sessionId;
     const agentId = (req as Request & { agent?: { id: string } }).agent?.id;
     if (!agentId) {
       res.status(401).end();
       return;
     }
+    const maxSessions = options.maxMcpSessionsPerAgent ?? 10;
+    const currentSessions = Array.from(activeTransports.values()).filter((session) => session.agentId === agentId).length;
+    if (currentSessions >= maxSessions) {
+      res.status(429).json({ error: "Concurrent MCP session limit reached" });
+      return;
+    }
+    const transport = new SSEServerTransport("/message", res);
+    const sessionId = transport.sessionId;
     activeTransports.set(sessionId, { transport, agentId });
 
     res.on("close", () => {
