@@ -148,8 +148,8 @@ export class TelemetryService {
     return this.db.listApprovals(filter);
   }
 
-  async getApprovalById(id: string): Promise<ApprovalRecord | null> {
-    return this.db.findApprovalById(id);
+  async getApprovalById(id: string, requesterAgentId?: string): Promise<ApprovalRecord | null> {
+    return this.db.findApprovalById(id, requesterAgentId);
   }
 
   async approve(id: string, decidedBy?: string): Promise<ApprovalRecord | null> {

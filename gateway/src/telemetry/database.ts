@@ -16,7 +16,7 @@ export interface TelemetryDatabase {
   listTraces(filter?: TraceFilter): Promise<TraceRecord[]>;
   getAnalyticsSummary(): Promise<AnalyticsSummary>;
   insertApproval(approval: ApprovalRecord): Promise<ApprovalRecord>;
-  findApprovalById(id: string): Promise<ApprovalRecord | null>;
+  findApprovalById(id: string, requesterAgentId?: string): Promise<ApprovalRecord | null>;
   listApprovals(filter?: ApprovalFilter): Promise<ApprovalRecord[]>;
   updateApprovalStatus(id: string, status: ApprovalStatus, decidedBy?: string): Promise<ApprovalRecord | null>;
 }
@@ -153,8 +153,9 @@ export class InMemoryTelemetryDatabase implements TelemetryDatabase {
     return approval;
   }
 
-  async findApprovalById(id: string): Promise<ApprovalRecord | null> {
+  async findApprovalById(id: string, requesterAgentId?: string): Promise<ApprovalRecord | null> {
     const item = this.approvals.get(id);
+    if (requesterAgentId && item?.requesterAgentId !== requesterAgentId) return null;
     return item ? { ...item } : null;
   }
 
@@ -329,8 +330,10 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
     return approval;
   }
 
-  async findApprovalById(id: string): Promise<ApprovalRecord | null> {
-    const rows = await this.db.select().from(approvalsTable).where(eq(approvalsTable.id, id));
+  async findApprovalById(id: string, requesterAgentId?: string): Promise<ApprovalRecord | null> {
+    const conditions = [eq(approvalsTable.id, id)];
+    if (requesterAgentId) conditions.push(eq(approvalsTable.requesterAgentId, requesterAgentId));
+    const rows = await this.db.select().from(approvalsTable).where(and(...conditions));
     const r = rows[0];
     if (!r) {
       return null;
