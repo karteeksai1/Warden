@@ -64,6 +64,7 @@ export const traces = pgTable("traces", {
 export const approvals = pgTable("approvals", {
   id: uuid("id").primaryKey().defaultRandom(),
   traceId: uuid("trace_id").notNull().references(() => traces.id),
+  requesterAgentId: uuid("requester_agent_id").references(() => agents.id),
   toolName: text("tool_name").notNull(),
   arguments: jsonb("arguments").notNull(),
   argumentsHash: text("arguments_hash").notNull(),
