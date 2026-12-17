@@ -195,6 +195,8 @@ npm run agent:create -- --name support-agent --role agent --tools "orders.*,kb.s
 
 Agents connect to the gateway at `http://localhost:3000/sse` with the API key in the `x-api-key` header. Operators can review registered tools through `GET /tools`. An administrator approves a tool schema with `POST /tools/:id/approve` and quarantines a tool with `POST /tools/:id/quarantine`.
 
+The current bootstrap does not yet synchronize downstream tools into the Pinecone-backed registry. Registry routes therefore return `503` until that integration is enabled. Do not treat the tool approval flow as active in a default local run.
+
 ### Running Locally
 
 Run all services concurrently (Gateway, Downstream Servers, and Dashboard):
