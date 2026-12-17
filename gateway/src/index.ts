@@ -73,9 +73,15 @@ async function bootstrap() {
 
   const shutdown = (signal: string) => {
     process.stdout.write(`Received ${signal}, shutting down gateway\n`);
+    const forceExit = setTimeout(() => process.exit(1), 10_000);
+    forceExit.unref();
+    httpServer.closeAllConnections();
     httpServer.close(() => {
       void Promise.allSettled([downstreamManager.disconnectAll(), closeDatabaseClient(dbClient)])
-        .finally(() => process.exit(0));
+        .finally(() => {
+          clearTimeout(forceExit);
+          process.exit(0);
+        });
     });
   };
   process.once("SIGINT", () => shutdown("SIGINT"));
