@@ -117,8 +117,10 @@ export function createGatewayApp(
     const unsubscribe = telemetryService.subscribeToTraces((trace) => {
       res.write(`event: trace\ndata: ${JSON.stringify(trace)}\n\n`);
     });
+    const heartbeat = setInterval(() => res.write(": heartbeat\n\n"), 20_000);
 
     req.on("close", () => {
+      clearInterval(heartbeat);
       unsubscribe();
     });
   });
