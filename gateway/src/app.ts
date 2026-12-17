@@ -53,12 +53,16 @@ export function createGatewayApp(
   });
 
   app.get("/ready", async (_req: Request, res: Response) => {
-    const downstreamHealth = await downstreamManager.checkHealth();
+    const [downstreamHealth, databaseReady] = await Promise.all([
+      downstreamManager.checkHealth(),
+      authService.checkDatabaseHealth()
+    ]);
     const unhealthy = Object.entries(downstreamHealth).filter(([, state]) => state.status !== "healthy").map(([name]) => name);
-    const ready = Boolean(router) && unhealthy.length === 0;
+    const ready = Boolean(router) && databaseReady && unhealthy.length === 0;
     res.status(ready ? 200 : 503).json({
       status: ready ? "ready" : "not_ready",
       semantic_router: Boolean(router),
+      database: databaseReady ? "healthy" : "unhealthy",
       downstream: downstreamHealth,
       unavailable_servers: unhealthy
     });
