@@ -8,6 +8,7 @@ const postgresUrlValidation = z.string().min(1).refine(
 export const environmentSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  MAX_MCP_SESSIONS_PER_AGENT: z.coerce.number().int().min(1).max(500).default(10),
   DOWNSTREAM_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
   DOWNSTREAM_CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(100).default(5),
   DOWNSTREAM_CIRCUIT_COOLDOWN_MS: z.coerce.number().int().min(100).max(600_000).default(30_000),
