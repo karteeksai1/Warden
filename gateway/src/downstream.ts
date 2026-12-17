@@ -53,7 +53,33 @@ export class DownstreamManager {
   private readonly servers: Map<string, ServerConnectionState> = new Map();
   private readonly toolRegistry: Map<string, NamespacedTool> = new Map();
   private readonly circuits = new Map<string, CircuitState>();
-  constructor(private readonly requestTimeoutMs = 10_000) {}
+  constructor(
+    private readonly requestTimeoutMs = 10_000,
+    private readonly circuitFailureThreshold = 5,
+    private readonly circuitCooldownMs = 30_000
+  ) {}
+
+  private beforeToolCall(serverName: string): void {
+    const circuit = this.circuits.get(serverName);
+    if (!circuit?.openedAt) return;
+    if (Date.now() - circuit.openedAt < this.circuitCooldownMs) {
+      throw new Error(`Downstream circuit is open for ${serverName}`);
+    }
+    if (circuit.halfOpen) throw new Error(`Downstream circuit is testing recovery for ${serverName}`);
+    circuit.halfOpen = true;
+  }
+
+  private recordToolCallSuccess(serverName: string): void {
+    this.circuits.delete(serverName);
+  }
+
+  private recordToolCallFailure(serverName: string): void {
+    const circuit = this.circuits.get(serverName) ?? { failures: 0, halfOpen: false };
+    circuit.failures += 1;
+    circuit.halfOpen = false;
+    if (circuit.failures >= this.circuitFailureThreshold) circuit.openedAt = Date.now();
+    this.circuits.set(serverName, circuit);
+  }
 
   registerServer(config: DownstreamServerConfig, existingClient?: Client): void {
     const client = existingClient ?? new Client({ name: `gateway-to-${config.name}`, version: "0.1.0" });
