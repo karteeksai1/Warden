@@ -284,7 +284,6 @@ export function createGatewayMcpServer(
           toolName: name,
           arguments: (args ?? {}) as Record<string, unknown>
         });
-        const latencyMs = Math.round(performance.now() - startTime);
         const pendingResponse = {
           status: "PENDING_APPROVAL",
           approval_id: approvalRecord?.id ?? `appr-${Date.now()}`,

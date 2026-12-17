@@ -154,7 +154,6 @@ export class DownstreamManager {
 
     for (const tool of response.tools) {
       const namespacedName = `${serverName}.${tool.name}`;
-      const namespacedName = `${serverName}.${tool.name}`;
       const schemaHash = computeSchemaHash({
         name: namespacedName,
         description: tool.description ?? "",
