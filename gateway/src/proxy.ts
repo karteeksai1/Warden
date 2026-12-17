@@ -4,7 +4,7 @@ import { DownstreamManager } from "./downstream.js";
 import { SemanticToolRouter, SEARCH_TOOLS_NAME, SEARCH_TOOLS_DEFINITION } from "./router.js";
 import { SecurityScanner } from "./scanner.js";
 import { TelemetryService } from "./telemetry/index.js";
-import { agentCanAccessTool } from "./auth.js";
+import { agentCanAccessTool, ToolAccessPrincipal } from "./auth.js";
 
 export interface SessionContext {
   sessionId?: string;
@@ -51,12 +51,12 @@ export function createGatewayMcpServer(
           inputSchema: tool.inputSchema
         }))
       ];
-      return { tools: exposedTools.filter((tool) => tool.name === SEARCH_TOOLS_NAME || agentCanAccessTool(sessionContext as never, tool.name)) };
+      return { tools: exposedTools.filter((tool) => tool.name === SEARCH_TOOLS_NAME || agentCanAccessTool(sessionContext, tool.name)) };
     }
 
     const tools = downstreamManager.getAllTools();
     return {
-      tools: tools.filter((tool) => agentCanAccessTool(sessionContext as never, tool.namespacedName)).map((tool) => ({
+      tools: tools.filter((tool) => agentCanAccessTool(sessionContext, tool.namespacedName)).map((tool) => ({
         name: tool.namespacedName,
         description: tool.description,
         inputSchema: tool.inputSchema
@@ -71,7 +71,7 @@ export function createGatewayMcpServer(
     const { name, arguments: args } = request.params;
 
     const gatewayTool = name === SEARCH_TOOLS_NAME || name === "gateway.check_approval" || name === "check_approval";
-    if (!gatewayTool && !agentCanAccessTool(sessionContext as never, name)) {
+    if (!gatewayTool && !agentCanAccessTool(sessionContext, name)) {
       telemetry?.recordTraceAsync({
         sessionId,
         agentId,
@@ -122,12 +122,12 @@ export function createGatewayMcpServer(
               type: "text",
               text: JSON.stringify({
                 query: searchResult.query,
-                discovered_tools: searchResult.tools.filter((t) => agentCanAccessTool(sessionContext as never, t.name)).map((t) => ({
+                discovered_tools: searchResult.tools.filter((t) => agentCanAccessTool(sessionContext, t.name)).map((t) => ({
                   name: t.name,
                   description: t.description,
                   arguments: Object.keys((t.inputSchema as { properties?: Record<string, unknown> })?.properties ?? {})
                 })),
-                core_tools: searchResult.coreTools.filter((t) => agentCanAccessTool(sessionContext as never, t.name)).map((t) => t.name)
+                core_tools: searchResult.coreTools.filter((t) => agentCanAccessTool(sessionContext, t.name)).map((t) => t.name)
               })
             }
           ]
