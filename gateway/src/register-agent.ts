@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import dotenv from "dotenv";
-import { createDatabaseClient, parseEnvironment } from "@warden/shared";
+import { closeDatabaseClient, createDatabaseClient, parseEnvironment } from "@warden/shared";
 import { AuthService } from "./auth.js";
 
 dotenv.config();
@@ -19,15 +19,19 @@ async function main(): Promise<void> {
     throw new Error("Usage: npm run agent:create -- --name <name> [--role agent|operator|admin] [--tools orders.*,kb.*]");
   }
   const env = parseEnvironment(process.env);
-  const auth = new AuthService(createDatabaseClient(env.DATABASE_URL));
+  const database = createDatabaseClient(env.DATABASE_URL);
+  const auth = new AuthService(database);
   const apiKey = crypto.randomBytes(32).toString("base64url");
   const allowedTools = (values.get("tools") ?? "").split(",").map((entry) => entry.trim()).filter(Boolean);
-  const agent = await auth.registerAgent(name, apiKey, {
-    role: role as "agent" | "operator" | "admin",
-    allowedTools
-  });
-  process.stdout.write(`${JSON.stringify({ id: agent.id, name: agent.name, role: agent.role, allowedTools, apiKey }, null, 2)}\n`);
-  process.exit(0);
+  try {
+    const agent = await auth.registerAgent(name, apiKey, {
+      role: role as "agent" | "operator" | "admin",
+      allowedTools
+    });
+    process.stdout.write(`${JSON.stringify({ id: agent.id, name: agent.name, role: agent.role, allowedTools, apiKey }, null, 2)}\n`);
+  } finally {
+    await closeDatabaseClient(database);
+  }
 }
 
 main().catch((error) => {
