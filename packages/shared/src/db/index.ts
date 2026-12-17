@@ -4,9 +4,12 @@ import * as schema from "./schema.js";
 
 const { Pool } = pg;
 
-export function createDatabaseClient(connectionString: string) {
+export function createDatabaseClient(connectionString: string, options: { maxConnections?: number; connectionTimeoutMs?: number } = {}) {
   const pool = new Pool({
     connectionString,
+    max: options.maxConnections ?? 10,
+    connectionTimeoutMillis: options.connectionTimeoutMs ?? 5_000,
+    idleTimeoutMillis: 30_000,
     ssl: connectionString.includes("sslmode=require") ? { rejectUnauthorized: false } : undefined
   });
 
