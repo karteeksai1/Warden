@@ -75,16 +75,23 @@ async function bootstrap() {
 
   const shutdown = (signal: string) => {
     process.stdout.write(`Received ${signal}, shutting down gateway\n`);
-    const forceExit = setTimeout(() => process.exit(1), 10_000);
+    const forceExit = setTimeout(() => {
+      httpServer.closeAllConnections();
+      process.exit(1);
+    }, 10_000);
     forceExit.unref();
-    httpServer.closeAllConnections();
-    httpServer.close(() => {
-      void Promise.allSettled([downstreamManager.disconnectAll(), telemetryService.flush()])
-        .then(() => closeDatabaseClient(dbClient))
-        .finally(() => {
-          clearTimeout(forceExit);
-          process.exit(0);
-        });
+    const closeSessions = app.locals.shutdownMcpSessions as () => Promise<void>;
+    void closeSessions().catch((error) => {
+      process.stderr.write(`Failed to close MCP sessions: ${error instanceof Error ? error.message : String(error)}\n`);
+    }).finally(() => {
+      httpServer.close(() => {
+        void Promise.allSettled([downstreamManager.disconnectAll(), telemetryService.flush()])
+          .then(() => closeDatabaseClient(dbClient))
+          .finally(() => {
+            clearTimeout(forceExit);
+            process.exit(0);
+          });
+      });
     });
   };
   process.once("SIGINT", () => shutdown("SIGINT"));
