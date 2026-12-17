@@ -208,8 +208,8 @@ export class DownstreamManager {
       throw new Error(`Server ${namespacedTool.serverName} unavailable`);
     }
 
+    this.beforeToolCall(namespacedTool.serverName);
     try {
-      this.beforeToolCall(namespacedTool.serverName);
       const result = await serverState.client.callTool({
         name: namespacedTool.originalName,
         arguments: args
