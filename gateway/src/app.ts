@@ -6,6 +6,7 @@ import { createGatewayMcpServer } from "./proxy.js";
 import { SemanticToolRouter } from "./router.js";
 import { SecurityScanner } from "./scanner.js";
 import { TelemetryService, ApprovalStatus, PolicyDecision } from "./telemetry/index.js";
+import { computeArgumentsHash } from "./telemetry/database.js";
 
 export function createGatewayApp(
   authService: AuthService,
@@ -182,7 +183,13 @@ export function createGatewayApp(
         res.status(404).json({ error: `Approval not found: ${id}` });
         return;
       }
-      res.json(updated);
+      if (computeArgumentsHash(updated.arguments) !== updated.argumentsHash) {
+        res.status(409).json({ error: "Approval arguments failed integrity verification" });
+        return;
+      }
+      await downstreamManager.callTool(updated.toolName, updated.arguments);
+      const executed = await telemetryService.markExecuted(id);
+      res.json(executed ?? updated);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
     }
