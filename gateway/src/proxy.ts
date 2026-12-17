@@ -1,7 +1,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { ListToolsRequestSchema, CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { DownstreamManager } from "./downstream.js";
-import { SemanticToolRouter, SEARCH_TOOLS_NAME, SEARCH_TOOLS_DEFINITION } from "./router.js";
+import { SemanticToolRouter, SEARCH_TOOLS_NAME, SEARCH_TOOLS_DEFINITION, CHECK_APPROVAL_DEFINITION } from "./router.js";
 import { SecurityScanner } from "./scanner.js";
 import { TelemetryService } from "./telemetry/index.js";
 import { agentCanAccessTool, ToolAccessPrincipal } from "./auth.js";
@@ -43,6 +43,7 @@ export function createGatewayMcpServer(
       const activeTools = await router.getActiveTools();
       const exposedTools = [
         SEARCH_TOOLS_DEFINITION,
+        CHECK_APPROVAL_DEFINITION,
         ...activeTools.map((tool) => ({
           name: tool.name,
           description: tool.description,
@@ -169,7 +170,7 @@ export function createGatewayMcpServer(
 
     if (name === "gateway.check_approval" || name === "check_approval") {
       const approvalId = String(args?.approval_id ?? args?.id ?? "");
-      const approval = await telemetry?.getApprovalById(approvalId);
+      const approval = await telemetry?.getApprovalById(approvalId, agentId);
       const latencyMs = Math.round(performance.now() - startTime);
 
       if (!approval) {
@@ -198,7 +199,6 @@ export function createGatewayMcpServer(
         tool_name: approval.toolName,
         decided_by: approval.decidedBy ?? null,
         decided_at: approval.decidedAt ?? null,
-        arguments: approval.arguments
       };
 
       telemetry?.recordTraceAsync({
@@ -230,6 +230,7 @@ export function createGatewayMcpServer(
         });
         const approvalRecord = await telemetry?.createApproval({
           traceId: approvalTrace?.id,
+          requesterAgentId: agentId,
           toolName: name,
           arguments: (args ?? {}) as Record<string, unknown>
         });

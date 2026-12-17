@@ -310,6 +310,17 @@ export const SEARCH_TOOLS_DEFINITION = {
   inputSchema: SEARCH_TOOLS_INPUT_SCHEMA
 };
 
+export const CHECK_APPROVAL_NAME = "gateway.check_approval";
+export const CHECK_APPROVAL_DEFINITION = {
+  name: CHECK_APPROVAL_NAME,
+  description: "Check the status of an approval request created by this agent.",
+  inputSchema: {
+    type: "object",
+    properties: { approval_id: { type: "string", description: "Approval request identifier" } },
+    required: ["approval_id"]
+  }
+};
+
 export interface RouterOptions {
   backoffOptions?: BackoffOptions;
   onToolListChanged?: () => Promise<void> | void;
