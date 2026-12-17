@@ -499,6 +499,37 @@ export class SemanticToolRouter {
     return Array.from(combinedMap.values());
   }
 
+  async findToolByName(name: string): Promise<ToolRecord | null> {
+    if (!this.database.findToolByName) throw new Error("Tool name lookup is not supported by this registry");
+    return this.database.findToolByName(name);
+  }
+
+  async listRegisteredTools(): Promise<ToolRecord[]> {
+    if (!this.database.findAllTools) throw new Error("Tool listing is not supported by this registry");
+    return this.database.findAllTools();
+  }
+
+  async approveTool(id: string, isCore?: boolean): Promise<ToolRecord | null> {
+    const tool = await this.database.findToolById(id);
+    if (!tool) return null;
+    tool.approvedHash = tool.schemaHash;
+    tool.quarantined = false;
+    if (isCore !== undefined) tool.isCore = isCore;
+    const saved = await this.database.saveTool(tool);
+    await this.onToolListChangedCallback?.();
+    return saved;
+  }
+
+  async quarantineTool(id: string): Promise<ToolRecord | null> {
+    const tool = await this.database.findToolById(id);
+    if (!tool) return null;
+    tool.quarantined = true;
+    const saved = await this.database.saveTool(tool);
+    this.activeDiscoveredTools.delete(tool.name);
+    await this.onToolListChangedCallback?.();
+    return saved;
+  }
+
   isToolApprovedAndSafe(tool: ToolRecord): boolean {
     if (tool.quarantined) {
       return false;
