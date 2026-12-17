@@ -187,7 +187,7 @@ export class InMemoryTelemetryDatabase implements TelemetryDatabase {
     if (!existing) {
       return null;
     }
-    const expectedStatus = status === "executed" ? "approved" : "pending";
+    const expectedStatus = status === "executing" ? "approved" : status === "executed" ? "executing" : "pending";
     if (existing.status !== expectedStatus || (expectedStatus === "pending" && existing.expiresAt <= new Date())) {
       if (existing.status === "pending" && existing.expiresAt <= new Date()) {
         this.approvals.set(id, { ...existing, status: "expired" });
@@ -419,8 +419,9 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
       })
       .where(and(
         eq(approvalsTable.id, id),
-        eq(approvalsTable.status, status === "executed" ? "approved" : "pending"),
-        ...(status === "executed" ? [] : [gt(approvalsTable.expiresAt, now)])
+        eq(approvalsTable.status, status === "executing" ? "approved" : status === "executed" ? "executing" : "pending"),
+        ...(status === "pending" || status === "approved" || status === "rejected" || status === "expired"
+          ? [gt(approvalsTable.expiresAt, now)] : [])
       ))
       .returning();
 

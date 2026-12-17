@@ -175,6 +175,10 @@ export class TelemetryService {
     return this.db.updateApprovalStatus(id, "executed");
   }
 
+  async markExecuting(id: string): Promise<ApprovalRecord | null> {
+    return this.db.updateApprovalStatus(id, "executing");
+  }
+
   async flush(): Promise<void> {
     await new Promise((resolve) => setImmediate(resolve));
     while (this.pendingWrites.size > 0) {
