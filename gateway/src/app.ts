@@ -249,6 +249,52 @@ export function createGatewayApp(
     }
   });
 
+  app.get("/tools", operatorMiddleware, async (_req: Request, res: Response) => {
+    if (!router) {
+      res.status(503).json({ error: "Semantic tool registry is not configured" });
+      return;
+    }
+    try {
+      res.json({ tools: await router.listRegisteredTools() });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/tools/:id/approve", authService.createRoleMiddleware("admin"), async (req: Request, res: Response) => {
+    if (!router) {
+      res.status(503).json({ error: "Semantic tool registry is not configured" });
+      return;
+    }
+    try {
+      const tool = await router.approveTool(String(req.params.id), req.body?.is_core === true);
+      if (!tool) {
+        res.status(404).json({ error: "Tool not found" });
+        return;
+      }
+      res.json(tool);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/tools/:id/quarantine", authService.createRoleMiddleware("admin"), async (req: Request, res: Response) => {
+    if (!router) {
+      res.status(503).json({ error: "Semantic tool registry is not configured" });
+      return;
+    }
+    try {
+      const tool = await router.quarantineTool(String(req.params.id));
+      if (!tool) {
+        res.status(404).json({ error: "Tool not found" });
+        return;
+      }
+      res.json(tool);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
   app.get("/analytics", operatorMiddleware, async (_req: Request, res: Response) => {
     try {
       const summary = await telemetryService.getAnalytics();
