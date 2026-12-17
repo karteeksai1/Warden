@@ -113,24 +113,28 @@ Warden is an enterprise-grade reverse proxy, security gateway, and governance la
 
 ### Health & MCP Protocol
 * `GET /health` — Gateway status and version.
+* `GET /ready` — Dependency readiness summary without exposing individual downstream server names.
 * `GET /sse` — MCP SSE connection endpoint (requires authentication).
 * `POST /message` — MCP JSON-RPC message endpoint (requires authentication).
 
 ### Human Approvals
 * `GET /approvals` — List approval requests (supports filter by `status` and `toolName`).
 * `GET /approvals/:id` — Retrieve detailed approval request and argument payload.
-* `POST /approvals/:id/approve` — Approve a pending tool execution (`{ "decided_by": "admin" }`).
-* `POST /approvals/:id/deny` — Deny a pending tool execution (`{ "decided_by": "admin" }`).
+* `POST /approvals/:id/approve` — Approve a pending tool execution. The reviewer identity is taken from the authenticated API key.
+* `POST /approvals/:id/deny` — Deny a pending tool execution. The reviewer identity is taken from the authenticated API key.
+* `POST /approvals/:id/reconcile` — Admin-only recording of an uncertain execution outcome. This never invokes the downstream tool.
 
 ### Telemetry & Real-Time Streams
-* `GET /traces` — Query telemetry spans by `agentId`, `toolName`, `policyDecision`, or time range.
-* `GET /traces/summary` — Aggregate metrics: total calls, average latency, token totals, decision breakdowns.
+* `GET /traces` — Query telemetry spans by `sessionId`, `agentId`, `toolName`, and `policyDecision`.
+* `GET /analytics` — Aggregate call counts, latency percentiles, token estimates, and policy decisions.
 * `GET /traces/stream` — SSE stream of real-time tool traces.
+* `GET /security-events` — Derive injection, schema-integrity, and redaction events from stored scanner verdicts. Responses include event metadata and matched pattern names, not tool arguments.
 
 ### Downstream Server Registry
 * `GET /servers` — List registered downstream MCP servers.
-* `GET /servers/:id` — Get server details and health check status.
-* `POST /servers/:id/health` — Trigger on-demand health check for a downstream server.
+* `GET /tools` — List approved registry tools when the semantic registry is configured.
+* `POST /tools/:id/approve` — Admin approval of a tool schema.
+* `POST /tools/:id/quarantine` — Admin quarantine of a tool.
 
 ---
 

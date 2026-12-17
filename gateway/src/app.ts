@@ -9,6 +9,7 @@ import { SecurityScanner } from "./scanner.js";
 import { TelemetryService, ApprovalStatus, PolicyDecision } from "./telemetry/index.js";
 import { computeArgumentsHash } from "./telemetry/database.js";
 import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
+import { deriveSecurityEvents } from "./telemetry/security-events.js";
 
 function boundedQueryInteger(value: unknown, fallback: number, maximum: number): number {
   if (value === undefined) return fallback;
@@ -181,6 +182,17 @@ export function createGatewayApp(
       clearInterval(heartbeat);
       unsubscribe();
     });
+  });
+
+  app.get("/security-events", operatorMiddleware, async (req: Request, res: Response) => {
+    try {
+      const limit = boundedQueryInteger(req.query.limit, 250, 500);
+      const offset = boundedQueryInteger(req.query.offset, 0, 100_000);
+      const traces = await telemetryService.listTraces({ limit, offset });
+      res.json(deriveSecurityEvents(traces));
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    }
   });
 
   app.get("/traces/sse", operatorMiddleware, (_req: Request, res: Response) => {

@@ -18,6 +18,7 @@ export * from "./router.js";
 export * from "./scanner.js";
 export * from "./telemetry/index.js";
 export * from "./policy/redis-policy.js";
+export * from "./telemetry/security-events.js";
 
 async function bootstrap() {
   const env = parseEnvironment(process.env);
