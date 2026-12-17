@@ -81,7 +81,6 @@ export class AuthService {
         allowedTools: inserted.allowedTools as string[],
         active: inserted.active
       };
-      this.inMemoryAgents.set(keyHash, agentRecord);
       return agentRecord;
     }
 
