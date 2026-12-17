@@ -114,8 +114,15 @@ export class AuthService {
 
   async revokeAgent(id: string): Promise<boolean> {
     if (!this.dbClient) throw new Error("Persistent storage is required to revoke an agent");
+    const target = await this.dbClient.select({ id: agents.id, role: agents.role })
+      .from(agents).where(and(eq(agents.id, id), eq(agents.active, true))).limit(1);
+    if (target[0]?.role === "admin") {
+      const activeAdmins = await this.dbClient.select({ id: agents.id }).from(agents)
+        .where(and(eq(agents.role, "admin"), eq(agents.active, true)));
+      if (activeAdmins.length <= 1) throw new Error("Cannot revoke the last active administrator");
+    }
     const rows = await this.dbClient.update(agents).set({ active: false })
-      .where(eq(agents.id, id)).returning({ apiKeyHash: agents.apiKeyHash });
+      .where(and(eq(agents.id, id), eq(agents.active, true))).returning({ apiKeyHash: agents.apiKeyHash });
     for (const [key, agent] of this.inMemoryAgents) {
       if (agent.id === id || rows.some((row) => row.apiKeyHash === key)) this.inMemoryAgents.delete(key);
     }
