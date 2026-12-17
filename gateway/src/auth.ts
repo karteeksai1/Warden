@@ -12,7 +12,7 @@ export type ToolAccessPrincipal = Pick<AuthenticatedAgent, "role" | "allowedTool
 
 export function agentCanAccessTool(agent: ToolAccessPrincipal | undefined, toolName: string): boolean {
   if (!agent) return false;
-  if (agent.role === "admin" || agent.role === "operator") return true;
+  if (agent.role === "admin") return true;
   return (agent.allowedTools ?? []).some((pattern) => {
     const escaped = pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
     return new RegExp(`^${escaped}$`).test(toolName);
