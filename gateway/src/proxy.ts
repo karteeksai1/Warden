@@ -122,12 +122,12 @@ export function createGatewayMcpServer(
               type: "text",
               text: JSON.stringify({
                 query: searchResult.query,
-                discovered_tools: searchResult.tools.map((t) => ({
+                discovered_tools: searchResult.tools.filter((t) => agentCanAccessTool(sessionContext as never, t.name)).map((t) => ({
                   name: t.name,
                   description: t.description,
                   arguments: Object.keys((t.inputSchema as { properties?: Record<string, unknown> })?.properties ?? {})
                 })),
-                core_tools: searchResult.coreTools.map((t) => t.name)
+                core_tools: searchResult.coreTools.filter((t) => agentCanAccessTool(sessionContext as never, t.name)).map((t) => t.name)
               })
             }
           ]
