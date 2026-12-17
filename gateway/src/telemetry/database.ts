@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { desc, eq, and, gt } from "drizzle-orm";
+import { desc, eq, and, gt, lte } from "drizzle-orm";
 import { DatabaseClient, traces as tracesTable, approvals as approvalsTable } from "@warden/shared";
 import {
   TraceRecord,
@@ -19,6 +19,7 @@ export interface TelemetryDatabase {
   findApprovalById(id: string, requesterAgentId?: string): Promise<ApprovalRecord | null>;
   listApprovals(filter?: ApprovalFilter): Promise<ApprovalRecord[]>;
   updateApprovalStatus(id: string, status: ApprovalStatus, decidedBy?: string): Promise<ApprovalRecord | null>;
+  expireApproval(id: string): Promise<ApprovalRecord | null>;
 }
 
 export function computeArgumentsHash(args: unknown): string {
@@ -201,6 +202,14 @@ export class InMemoryTelemetryDatabase implements TelemetryDatabase {
     };
     this.approvals.set(id, updated);
     return updated;
+  }
+
+  async expireApproval(id: string): Promise<ApprovalRecord | null> {
+    const existing = this.approvals.get(id);
+    if (!existing || existing.status !== "pending" || existing.expiresAt > new Date()) return existing ?? null;
+    const expired = { ...existing, status: "expired" as const };
+    this.approvals.set(id, expired);
+    return expired;
   }
 }
 
@@ -421,6 +430,31 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
       decidedAt: r.decidedAt ?? undefined,
       expiresAt: r.expiresAt,
       createdAt: r.createdAt
+    };
+  }
+
+  async expireApproval(id: string): Promise<ApprovalRecord | null> {
+    const now = new Date();
+    const rows = await this.db.update(approvalsTable).set({ status: "expired" })
+      .where(and(
+        eq(approvalsTable.id, id),
+        eq(approvalsTable.status, "pending"),
+        lte(approvalsTable.expiresAt, now)
+      )).returning();
+    const row = rows[0];
+    if (!row) return this.findApprovalById(id);
+    return {
+      id: row.id,
+      traceId: row.traceId,
+      requesterAgentId: row.requesterAgentId ?? undefined,
+      toolName: row.toolName,
+      arguments: row.arguments as Record<string, unknown>,
+      argumentsHash: row.argumentsHash,
+      status: row.status,
+      decidedBy: row.decidedBy ?? undefined,
+      decidedAt: row.decidedAt ?? undefined,
+      expiresAt: row.expiresAt,
+      createdAt: row.createdAt
     };
   }
 }
