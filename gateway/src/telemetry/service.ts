@@ -176,7 +176,7 @@ export class TelemetryService {
   }
 
   async reconcileExecution(id: string, executed: boolean, decidedBy: string): Promise<ApprovalRecord | null> {
-    return this.db.updateApprovalStatus(id, executed ? "executed" : "execution_failed", decidedBy);
+    return this.db.reconcileApprovalExecution(id, executed ? "executed" : "execution_failed", decidedBy);
   }
 
   async markExecuting(id: string): Promise<ApprovalRecord | null> {

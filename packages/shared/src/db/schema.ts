@@ -75,6 +75,8 @@ export const approvals = pgTable("approvals", {
   status: approvalStatusEnum("status").default("pending").notNull(),
   decidedBy: text("decided_by"),
   decidedAt: timestamp("decided_at", { withTimezone: true }),
+  reconciledBy: text("reconciled_by"),
+  reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 }, (table) => ({

@@ -109,7 +109,9 @@ describe("Gateway Telemetry & Trace System", () => {
 
     const reconciled = await telemetry.reconcileExecution(approval.id, false, "operator");
     expect(reconciled?.status).toBe("execution_failed");
-    expect(reconciled?.decidedBy).toBe("operator");
+    expect(reconciled?.decidedBy).toBe("supervisor");
+    expect(reconciled?.reconciledBy).toBe("operator");
+    expect(reconciled?.reconciledAt).toBeInstanceOf(Date);
     expect(await telemetry.reconcileExecution(approval.id, true, "operator")).toBeNull();
   });
 

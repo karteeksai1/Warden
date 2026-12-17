@@ -19,6 +19,7 @@ export interface TelemetryDatabase {
   findApprovalById(id: string, requesterAgentId?: string): Promise<ApprovalRecord | null>;
   listApprovals(filter?: ApprovalFilter): Promise<ApprovalRecord[]>;
   updateApprovalStatus(id: string, status: ApprovalStatus, decidedBy?: string): Promise<ApprovalRecord | null>;
+  reconcileApprovalExecution(id: string, status: "executed" | "execution_failed", reconciledBy: string): Promise<ApprovalRecord | null>;
   expireApproval(id: string): Promise<ApprovalRecord | null>;
   expireStaleApprovals(): Promise<void>;
 }
@@ -205,6 +206,18 @@ export class InMemoryTelemetryDatabase implements TelemetryDatabase {
     return updated;
   }
 
+  async reconcileApprovalExecution(
+    id: string,
+    status: "executed" | "execution_failed",
+    reconciledBy: string
+  ): Promise<ApprovalRecord | null> {
+    const existing = this.approvals.get(id);
+    if (!existing || existing.status !== "executing") return null;
+    const updated = { ...existing, status, reconciledBy, reconciledAt: new Date() };
+    this.approvals.set(id, updated);
+    return updated;
+  }
+
   async expireApproval(id: string): Promise<ApprovalRecord | null> {
     const existing = this.approvals.get(id);
     if (!existing || existing.status !== "pending" || existing.expiresAt > new Date()) return existing ?? null;
@@ -343,6 +356,8 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
       status: approval.status,
       decidedBy: approval.decidedBy,
       decidedAt: approval.decidedAt,
+      reconciledBy: approval.reconciledBy,
+      reconciledAt: approval.reconciledAt,
       expiresAt: approval.expiresAt,
       createdAt: approval.createdAt
     });
@@ -367,6 +382,8 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
       status: r.status,
       decidedBy: r.decidedBy ?? undefined,
       decidedAt: r.decidedAt ?? undefined,
+      reconciledBy: r.reconciledBy ?? undefined,
+      reconciledAt: r.reconciledAt ?? undefined,
       expiresAt: r.expiresAt,
       createdAt: r.createdAt
     };
@@ -399,6 +416,8 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
       status: r.status,
       decidedBy: r.decidedBy ?? undefined,
       decidedAt: r.decidedAt ?? undefined,
+      reconciledBy: r.reconciledBy ?? undefined,
+      reconciledAt: r.reconciledAt ?? undefined,
       expiresAt: r.expiresAt,
       createdAt: r.createdAt
     }));
@@ -439,6 +458,38 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
       status: r.status,
       decidedBy: r.decidedBy ?? undefined,
       decidedAt: r.decidedAt ?? undefined,
+      reconciledBy: r.reconciledBy ?? undefined,
+      reconciledAt: r.reconciledAt ?? undefined,
+      expiresAt: r.expiresAt,
+      createdAt: r.createdAt
+    };
+  }
+
+  async reconcileApprovalExecution(
+    id: string,
+    status: "executed" | "execution_failed",
+    reconciledBy: string
+  ): Promise<ApprovalRecord | null> {
+    const reconciledAt = new Date();
+    const rows = await this.db
+      .update(approvalsTable)
+      .set({ status, reconciledBy, reconciledAt })
+      .where(and(eq(approvalsTable.id, id), eq(approvalsTable.status, "executing")))
+      .returning();
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      id: r.id,
+      traceId: r.traceId,
+      requesterAgentId: r.requesterAgentId ?? undefined,
+      toolName: r.toolName,
+      arguments: r.arguments as Record<string, unknown>,
+      argumentsHash: r.argumentsHash,
+      status: r.status,
+      decidedBy: r.decidedBy ?? undefined,
+      decidedAt: r.decidedAt ?? undefined,
+      reconciledBy: r.reconciledBy ?? undefined,
+      reconciledAt: r.reconciledAt ?? undefined,
       expiresAt: r.expiresAt,
       createdAt: r.createdAt
     };
@@ -464,6 +515,8 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
       status: row.status,
       decidedBy: row.decidedBy ?? undefined,
       decidedAt: row.decidedAt ?? undefined,
+      reconciledBy: row.reconciledBy ?? undefined,
+      reconciledAt: row.reconciledAt ?? undefined,
       expiresAt: row.expiresAt,
       createdAt: row.createdAt
     };

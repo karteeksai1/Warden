@@ -59,6 +59,7 @@ Warden is an enterprise-grade reverse proxy, security gateway, and governance la
 * **Non-Blocking Approvals:** High-risk tool calls (such as refunds exceeding monetary thresholds or daily cumulative limits) return an immediate `PENDING_APPROVAL` status with an `approval_id`. The connection is not held open.
 * **Tamper-Proof Argument Integrity:** The call arguments are serialized and stored alongside a SHA-256 `arguments_hash`.
 * **Idempotent Human Review:** Operators review and decide pending calls via REST endpoints (`POST /approvals/:id/approve` or `POST /approvals/:id/deny`). On approval, the gateway verifies that the stored arguments match the original hash before downstream execution. Duplicate approval clicks execute idempotently.
+* **Execution Reconciliation:** If the downstream outcome is uncertain, an administrator can record whether it executed using `POST /approvals/:id/reconcile` with `{ "outcome": "executed" }` or `{ "outcome": "not_executed" }`. This updates approval state without calling the tool again and preserves the original approver separately from the reconciler.
 * **Automatic Expiration:** Pending approvals expire automatically after 24 hours.
 
 ### 5. Telemetry & Observability Off the Hot Path

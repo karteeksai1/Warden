@@ -41,6 +41,8 @@ export interface ApprovalRecord {
   policyRule: string;
   decidedBy?: string | null;
   decidedAt?: string | null;
+  reconciledBy?: string | null;
+  reconciledAt?: string | null;
   expiresAt: string;
   createdAt: string;
 }

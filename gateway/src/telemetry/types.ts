@@ -44,6 +44,8 @@ export interface ApprovalRecord {
   status: ApprovalStatus;
   decidedBy?: string;
   decidedAt?: Date;
+  reconciledBy?: string;
+  reconciledAt?: Date;
   expiresAt: Date;
   createdAt: Date;
 }
