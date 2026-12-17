@@ -70,6 +70,20 @@ export function createGatewayMcpServer(
     const agentId = sessionContext?.agentId;
     const { name, arguments: args } = request.params;
 
+    const gatewayTool = name === SEARCH_TOOLS_NAME || name === "gateway.check_approval" || name === "check_approval";
+    if (!gatewayTool && !agentCanAccessTool(sessionContext as never, name)) {
+      telemetry?.recordTraceAsync({
+        sessionId,
+        agentId,
+        toolName: name,
+        arguments: args,
+        result: { error: "Tool access denied by agent policy" },
+        policyDecision: "deny",
+        latencyMs: Math.round(performance.now() - startTime)
+      });
+      return { isError: true, content: [{ type: "text", text: "Tool access denied by gateway policy" }] };
+    }
+
     if (scanner) {
       const inputVerdict = scanner.scanAndSanitizeInput(args);
       if (inputVerdict.hasInjection) {
