@@ -72,9 +72,9 @@ export interface ToolSearchResult {
 
 export interface RouterDatabase {
   findToolById(id: string): Promise<ToolRecord | null>;
-  findToolByName(name: string): Promise<ToolRecord | null>;
+  findToolByName?(name: string): Promise<ToolRecord | null>;
   findToolsByIds(ids: string[]): Promise<ToolRecord[]>;
-  findAllTools(): Promise<ToolRecord[]>;
+  findAllTools?(): Promise<ToolRecord[]>;
   findCoreTools(): Promise<ToolRecord[]>;
   saveTool(tool: ToolRecord): Promise<ToolRecord>;
 }
