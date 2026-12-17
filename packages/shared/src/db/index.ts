@@ -17,5 +17,9 @@ export function createDatabaseClient(connectionString: string, options: { maxCon
 }
 
 export type DatabaseClient = ReturnType<typeof createDatabaseClient>;
+
+export async function closeDatabaseClient(database: DatabaseClient): Promise<void> {
+  await database.$client.end();
+}
 export * from "./schema.js";
 export { eq, and, or, inArray } from "drizzle-orm";
