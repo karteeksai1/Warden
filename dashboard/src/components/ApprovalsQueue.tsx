@@ -130,14 +130,14 @@ export const ApprovalsQueue: React.FC = () => {
                   <div className="flex items-start gap-3">
                     <div
                       className={`p-2 rounded-lg mt-0.5 ${
-                        appr.status === "approved"
+                        (appr.status === "approved" || appr.status === "executed")
                           ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
                           : appr.status === "rejected"
                           ? "bg-rose-500/10 text-rose-400 border border-rose-500/30"
                           : "bg-amber-500/10 text-amber-400 border border-amber-500/30"
                       }`}
                     >
-                      {appr.status === "approved" ? (
+                      {appr.status === "approved" || appr.status === "executed" ? (
                         <CheckCircle className="w-5 h-5" />
                       ) : appr.status === "rejected" ? (
                         <XCircle className="w-5 h-5" />
@@ -153,7 +153,7 @@ export const ApprovalsQueue: React.FC = () => {
                         </span>
                         <span
                           className={`text-xs px-2 py-0.5 rounded-full font-mono font-semibold uppercase ${
-                            appr.status === "approved"
+                            (appr.status === "approved" || appr.status === "executed")
                               ? "bg-emerald-500/20 text-emerald-300"
                               : appr.status === "rejected"
                               ? "bg-rose-500/20 text-rose-300"
