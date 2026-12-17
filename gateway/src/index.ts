@@ -24,7 +24,8 @@ async function bootstrap() {
   const downstreamManager = new DownstreamManager(
     env.DOWNSTREAM_TIMEOUT_MS,
     env.DOWNSTREAM_CIRCUIT_FAILURE_THRESHOLD,
-    env.DOWNSTREAM_CIRCUIT_COOLDOWN_MS
+    env.DOWNSTREAM_CIRCUIT_COOLDOWN_MS,
+    env.DOWNSTREAM_MAX_CONCURRENT_CALLS
   );
 
   downstreamManager.registerServer({
