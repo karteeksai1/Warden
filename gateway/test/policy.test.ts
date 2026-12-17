@@ -5,7 +5,8 @@ function createRedisMock(result: unknown) {
   return {
     eval: vi.fn().mockResolvedValue(result),
     quit: vi.fn().mockResolvedValue("OK"),
-    ping: vi.fn().mockResolvedValue("PONG")
+    ping: vi.fn().mockResolvedValue("PONG"),
+    time: vi.fn().mockResolvedValue(["1797534000", "0"])
   };
 }
 
@@ -27,8 +28,7 @@ describe("Redis-backed gateway policy", () => {
       1,
       "test:rate:agent-123",
       30,
-      60_000,
-      expect.any(Number)
+      60_000
     );
   });
 
@@ -53,6 +53,7 @@ describe("Redis-backed gateway policy", () => {
       100_000,
       expect.any(Number)
     );
+    expect(redis.time).toHaveBeenCalledOnce();
   });
 
   it("fails closed for invalid refund amounts and propagates Redis failures", async () => {

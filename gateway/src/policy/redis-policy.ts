@@ -3,7 +3,8 @@ import { Redis } from "ioredis";
 const TOKEN_BUCKET_SCRIPT = `
 local capacity = tonumber(ARGV[1])
 local windowMs = tonumber(ARGV[2])
-local now = tonumber(ARGV[3])
+local serverTime = redis.call('TIME')
+local now = tonumber(serverTime[1]) * 1000 + math.floor(tonumber(serverTime[2]) / 1000)
 local values = redis.call('HMGET', KEYS[1], 'tokens', 'updated_at')
 local tokens = tonumber(values[1]) or capacity
 local updatedAt = tonumber(values[2]) or now
@@ -50,7 +51,7 @@ export class RedisPolicyEnforcer {
   private readonly prefix: string;
 
   constructor(
-    private readonly redis: Pick<Redis, "eval" | "quit" | "ping">,
+    private readonly redis: Pick<Redis, "eval" | "quit" | "ping" | "time">,
     private readonly options: RedisPolicyOptions
   ) {
     this.prefix = options.keyPrefix ?? "warden:policy";
@@ -78,8 +79,7 @@ export class RedisPolicyEnforcer {
       1,
       `${this.prefix}:rate:${agentId}`,
       this.options.requestsPerMinute,
-      60_000,
-      Date.now()
+      60_000
     ) as number[];
     return { allowed: Number(result[0]) === 1, remaining: Number(result[1]) };
   }
@@ -90,8 +90,10 @@ export class RedisPolicyEnforcer {
     }
     const cents = Math.round(amount * 100);
     if (cents < 1) return { allowed: false };
-    const date = new Date().toISOString().slice(0, 10);
-    const secondsUntilUtcDayEnds = Math.ceil((Date.parse(`${date}T00:00:00.000Z`) + 2 * 86_400_000 - Date.now()) / 1000);
+    const [seconds] = await this.redis.time();
+    const serverNow = Number(seconds) * 1000;
+    const date = new Date(serverNow).toISOString().slice(0, 10);
+    const secondsUntilUtcDayEnds = Math.ceil((Date.parse(`${date}T00:00:00.000Z`) + 2 * 86_400_000 - serverNow) / 1000);
     const result = await this.redis.eval(
       DAILY_REFUND_SCRIPT,
       2,
