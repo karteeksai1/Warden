@@ -197,13 +197,22 @@ export function createGatewayApp(
     try {
       const id = String(req.params.id);
       const decidedBy = req.body?.decided_by ?? req.body?.decidedBy ?? "admin";
-      const updated = await telemetryService.approve(id, String(decidedBy));
-      if (!updated) {
+      const pending = await telemetryService.getApprovalById(id);
+      if (!pending) {
         res.status(404).json({ error: `Approval not found: ${id}` });
         return;
       }
-      if (computeArgumentsHash(updated.arguments) !== updated.argumentsHash) {
+      if (pending.status !== "pending") {
+        res.status(409).json({ error: `Approval is already ${pending.status}` });
+        return;
+      }
+      if (computeArgumentsHash(pending.arguments) !== pending.argumentsHash) {
         res.status(409).json({ error: "Approval arguments failed integrity verification" });
+        return;
+      }
+      const updated = await telemetryService.approve(id, String(decidedBy));
+      if (!updated) {
+        res.status(409).json({ error: "Approval expired or was decided concurrently" });
         return;
       }
       await downstreamManager.callTool(updated.toolName, updated.arguments);
