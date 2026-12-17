@@ -146,6 +146,7 @@ export class TelemetryService {
   }
 
   async listApprovals(filter?: ApprovalFilter): Promise<ApprovalRecord[]> {
+    await this.db.expireStaleApprovals();
     return this.db.listApprovals(filter);
   }
 

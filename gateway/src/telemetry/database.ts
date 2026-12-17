@@ -20,6 +20,7 @@ export interface TelemetryDatabase {
   listApprovals(filter?: ApprovalFilter): Promise<ApprovalRecord[]>;
   updateApprovalStatus(id: string, status: ApprovalStatus, decidedBy?: string): Promise<ApprovalRecord | null>;
   expireApproval(id: string): Promise<ApprovalRecord | null>;
+  expireStaleApprovals(): Promise<void>;
 }
 
 export function computeArgumentsHash(args: unknown): string {
@@ -210,6 +211,15 @@ export class InMemoryTelemetryDatabase implements TelemetryDatabase {
     const expired = { ...existing, status: "expired" as const };
     this.approvals.set(id, expired);
     return expired;
+  }
+
+  async expireStaleApprovals(): Promise<void> {
+    const now = new Date();
+    for (const [id, approval] of this.approvals) {
+      if (approval.status === "pending" && approval.expiresAt <= now) {
+        this.approvals.set(id, { ...approval, status: "expired" });
+      }
+    }
   }
 }
 
@@ -456,5 +466,10 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
       expiresAt: row.expiresAt,
       createdAt: row.createdAt
     };
+  }
+
+  async expireStaleApprovals(): Promise<void> {
+    await this.db.update(approvalsTable).set({ status: "expired" })
+      .where(and(eq(approvalsTable.status, "pending"), lte(approvalsTable.expiresAt, new Date())));
   }
 }
