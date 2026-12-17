@@ -10,6 +10,7 @@ import { TelemetryService, ApprovalStatus, PolicyDecision } from "./telemetry/in
 import { computeArgumentsHash } from "./telemetry/database.js";
 import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
 import { deriveSecurityEvents } from "./telemetry/security-events.js";
+import { deriveSessionReplay } from "./telemetry/session-replay.js";
 
 function boundedQueryInteger(value: unknown, fallback: number, maximum: number): number {
   if (value === undefined) return fallback;
@@ -521,6 +522,38 @@ export function createGatewayApp(
     try {
       const summary = await telemetryService.getAnalytics();
       res.json(summary);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.get("/sessions", operatorMiddleware, async (req: Request, res: Response) => {
+    try {
+      const limit = boundedQueryInteger(req.query.limit, 500, 500);
+      const traces = await telemetryService.listTraces({ limit, offset: 0 });
+      res.json({ sessionIds: Array.from(new Set(traces.map((trace) => trace.sessionId))) });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.get("/sessions/:sessionId", operatorMiddleware, async (req: Request, res: Response) => {
+    const sessionId = String(req.params.sessionId);
+    if (!sessionId || sessionId.length > 200) {
+      res.status(400).json({ error: "Invalid session ID" });
+      return;
+    }
+    try {
+      const [traces, approvals] = await Promise.all([
+        telemetryService.listTraces({ sessionId, limit: 500, offset: 0 }),
+        telemetryService.listApprovals({ limit: 500, offset: 0 })
+      ]);
+      const replay = deriveSessionReplay(sessionId, traces, approvals);
+      if (!replay) {
+        res.status(404).json({ error: "Session not found" });
+        return;
+      }
+      res.json(replay);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
     }

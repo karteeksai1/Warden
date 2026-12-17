@@ -129,6 +129,7 @@ Warden is an enterprise-grade reverse proxy, security gateway, and governance la
 * `GET /analytics` — Aggregate call counts, latency percentiles, token estimates, and policy decisions.
 * `GET /traces/stream` — SSE stream of real-time tool traces.
 * `GET /security-events` — Derive injection, schema-integrity, and redaction events from stored scanner verdicts. Responses include event metadata and matched pattern names, not tool arguments.
+* `GET /sessions` and `GET /sessions/:sessionId` — List sessions represented by stored traces and derive a replay from redacted telemetry and related approval states. Raw prompts are not retained or reconstructed.
 
 ### Downstream Server Registry
 * `GET /servers` — List registered downstream MCP servers.

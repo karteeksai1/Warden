@@ -294,6 +294,11 @@ export const api = {
   },
 
   async getSessionIds(): Promise<string[]> {
-    return DEMO_MODE ? Object.keys(localSessions) : [];
+    if (DEMO_MODE) return Object.keys(localSessions);
+    const res = await gatewayFetch("/api/sessions", { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw await responseError(res);
+    const body = await res.json() as { sessionIds?: unknown };
+    if (!Array.isArray(body.sessionIds)) throw new Error("Gateway returned an invalid session list");
+    return body.sessionIds.filter((id): id is string => typeof id === "string");
   }
 };
