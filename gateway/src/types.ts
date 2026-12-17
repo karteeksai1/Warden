@@ -6,6 +6,7 @@ export const authenticatedAgentSchema = z.object({
   apiKeyHash: z.string(),
   role: z.enum(["agent", "operator", "admin"]).optional(),
   allowedTools: z.array(z.string()).optional()
+  ,active: z.boolean().optional()
 });
 
 export type AuthenticatedAgent = z.infer<typeof authenticatedAgentSchema>;
