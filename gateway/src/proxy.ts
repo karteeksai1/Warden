@@ -219,7 +219,17 @@ export function createGatewayMcpServer(
     if (name === "refunds.issue_refund" || name === "issue_refund") {
       const amount = Number(args?.amount ?? 0);
       if (amount > 50) {
+        const approvalTrace = await telemetry?.recordTrace({
+          sessionId,
+          agentId,
+          toolName: name,
+          arguments: args,
+          result: { status: "PENDING_APPROVAL" },
+          policyDecision: "require_approval",
+          latencyMs: Math.round(performance.now() - startTime)
+        });
         const approvalRecord = await telemetry?.createApproval({
+          traceId: approvalTrace?.id,
           toolName: name,
           arguments: (args ?? {}) as Record<string, unknown>
         });
@@ -229,16 +239,6 @@ export function createGatewayMcpServer(
           approval_id: approvalRecord?.id ?? `appr-${Date.now()}`,
           message: `Refund of $${amount.toFixed(2)} exceeds auto-approval threshold ($50.00). Human approval required. Check status using gateway.check_approval.`
         };
-
-        telemetry?.recordTraceAsync({
-          sessionId,
-          agentId,
-          toolName: name,
-          arguments: args,
-          result: pendingResponse,
-          policyDecision: "require_approval",
-          latencyMs
-        });
 
         return {
           content: [{ type: "text", text: JSON.stringify(pendingResponse) }]
