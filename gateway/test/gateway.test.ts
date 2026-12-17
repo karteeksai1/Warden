@@ -173,6 +173,7 @@ describe("Gateway End-to-End MCP Proxy & Namespacing", () => {
     expect(result.isError).toBe(true);
     expect(getFirstTextContent(result)).toContain("Gateway error calling tool unknown_server.fake_tool");
   });
+
 });
 
 describe("Gateway Agent Authentication & Express Endpoints", () => {
