@@ -34,7 +34,7 @@ export function extractApiKey(req: Request): string | undefined {
   }
 
   const queryKey = req.query.apiKey || req.query.api_key;
-  if (typeof queryKey === "string" && queryKey.trim().length > 0) {
+  if (process.env.NODE_ENV !== "production" && typeof queryKey === "string" && queryKey.trim().length > 0) {
     return queryKey.trim();
   }
 
