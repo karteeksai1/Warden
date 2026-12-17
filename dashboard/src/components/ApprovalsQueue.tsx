@@ -203,6 +203,12 @@ export const ApprovalsQueue: React.FC = () => {
                   )}
                 </div>
 
+                {appr.status === "executing" && (
+                  <p className="mt-3 text-xs text-amber-300">
+                    Execution is in progress or needs reconciliation. Do not submit the action again until its outcome is confirmed.
+                  </p>
+                )}
+
                 {/* Reason & Trigger Info */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 text-xs">
                   <div className="rounded-lg bg-slate-950/70 p-3 border border-slate-800">
