@@ -59,6 +59,18 @@ export class AuthService {
     }
   }
 
+  async agentHasToolAccess(agentId: string, toolName: string): Promise<boolean> {
+    if (!this.dbClient) return false;
+    const rows = await this.dbClient.select({ role: agents.role, allowedTools: agents.allowedTools })
+      .from(agents).where(and(eq(agents.id, agentId), eq(agents.active, true))).limit(1);
+    const row = rows[0];
+    if (!row) return false;
+    return agentCanAccessTool({
+      role: row.role as AuthenticatedAgent["role"],
+      allowedTools: row.allowedTools as string[]
+    }, toolName);
+  }
+
   registerInMemoryAgent(agent: AuthenticatedAgent): void {
     this.inMemoryAgents.set(agent.apiKeyHash, agent);
   }
