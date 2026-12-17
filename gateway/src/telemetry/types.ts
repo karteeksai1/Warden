@@ -1,6 +1,6 @@
 export type PolicyDecision = "allow" | "deny" | "require_approval";
 
-export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "executing" | "executed";
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "executing" | "executed" | "execution_failed";
 
 export interface TraceRecord {
   id: string;

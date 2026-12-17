@@ -98,6 +98,21 @@ describe("Gateway Telemetry & Trace System", () => {
     expect(approved?.decidedAt).toBeDefined();
   });
 
+  it("should reconcile uncertain approval execution once without allowing replay", async () => {
+    const telemetry = new TelemetryService(new InMemoryTelemetryDatabase());
+    const approval = await telemetry.createApproval({
+      toolName: "refunds.issue_refund",
+      arguments: { order_id: "4821", amount: 750 }
+    });
+    expect((await telemetry.approve(approval.id, "supervisor"))?.status).toBe("approved");
+    expect((await telemetry.markExecuting(approval.id))?.status).toBe("executing");
+
+    const reconciled = await telemetry.reconcileExecution(approval.id, false, "operator");
+    expect(reconciled?.status).toBe("execution_failed");
+    expect(reconciled?.decidedBy).toBe("operator");
+    expect(await telemetry.reconcileExecution(approval.id, true, "operator")).toBeNull();
+  });
+
   it("should compute accurate analytics summary across aggregated traces", async () => {
     const database = new InMemoryTelemetryDatabase();
     const telemetry = new TelemetryService(database);

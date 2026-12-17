@@ -43,6 +43,13 @@
       "when": 1797524000000,
       "tag": "0005_approval_execution_state",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797530874411,
+      "tag": "0006_approval_execution_reconciliation",
+      "breakpoints": true
     }
   ]
 }

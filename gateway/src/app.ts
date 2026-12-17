@@ -199,7 +199,7 @@ export function createGatewayApp(
     try {
       const status = req.query.status as ApprovalStatus | undefined;
       const toolName = req.query.toolName ? String(req.query.toolName) : undefined;
-      if ((status && !["pending", "approved", "rejected", "expired", "executing", "executed"].includes(status)) ||
+      if ((status && !["pending", "approved", "rejected", "expired", "executing", "executed", "execution_failed"].includes(status)) ||
           (toolName && toolName.length > 200)) {
         res.status(400).json({ error: "Invalid approval filter" });
         return;
@@ -311,6 +311,26 @@ export function createGatewayApp(
       const updated = await telemetryService.deny(id, String(decidedBy));
       if (!updated) {
         res.status(404).json({ error: `Approval not found: ${id}` });
+        return;
+      }
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/approvals/:id/reconcile", authService.createRoleMiddleware("admin"), async (req: Request, res: Response) => {
+    const outcome = req.body?.outcome;
+    if (outcome !== "executed" && outcome !== "not_executed") {
+      res.status(400).json({ error: "outcome must be 'executed' or 'not_executed'" });
+      return;
+    }
+    try {
+      const operator = (req as Request & { agent?: { name: string } }).agent;
+      const updated = await telemetryService.reconcileExecution(String(req.params.id), outcome === "executed", operator?.name ?? "admin");
+      if (!updated) {
+        const current = await telemetryService.getApprovalById(String(req.params.id));
+        res.status(current ? 409 : 404).json({ error: current ? `Approval must be executing to reconcile, current status is ${current.status}` : "Approval not found" });
         return;
       }
       res.json(updated);
