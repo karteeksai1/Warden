@@ -43,9 +43,16 @@ export interface ServerConnectionState {
   latencyMs?: number;
 }
 
+interface CircuitState {
+  failures: number;
+  openedAt?: number;
+  halfOpen: boolean;
+}
+
 export class DownstreamManager {
   private readonly servers: Map<string, ServerConnectionState> = new Map();
   private readonly toolRegistry: Map<string, NamespacedTool> = new Map();
+  private readonly circuits = new Map<string, CircuitState>();
   constructor(private readonly requestTimeoutMs = 10_000) {}
 
   registerServer(config: DownstreamServerConfig, existingClient?: Client): void {
