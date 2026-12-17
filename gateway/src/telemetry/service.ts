@@ -22,6 +22,7 @@ import { redactData } from "../scanner/redaction.js";
 export class TelemetryService {
   private readonly db: TelemetryDatabase;
   private readonly subscribers: Set<TraceSubscriber> = new Set();
+  private readonly pendingWrites: Set<Promise<void>> = new Set();
 
   constructor(databaseInput?: TelemetryDatabase | DatabaseClient) {
     if (!databaseInput) {
@@ -54,9 +55,12 @@ export class TelemetryService {
       createdAt: input.createdAt ?? new Date()
     };
 
-    setImmediate(() => {
-      this.executeAsyncWrite(record);
-    });
+    setImmediate(() => this.trackWrite(this.executeAsyncWrite(record)));
+  }
+
+  private trackWrite(write: Promise<void>): void {
+    this.pendingWrites.add(write);
+    void write.finally(() => this.pendingWrites.delete(write));
   }
 
   async recordTrace(input: NewTraceInput): Promise<TraceRecord> {
@@ -173,5 +177,8 @@ export class TelemetryService {
 
   async flush(): Promise<void> {
     await new Promise((resolve) => setImmediate(resolve));
+    while (this.pendingWrites.size > 0) {
+      await Promise.all(Array.from(this.pendingWrites));
+    }
   }
 }
