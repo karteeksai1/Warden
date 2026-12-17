@@ -17,6 +17,7 @@ import {
   computeArgumentsHash
 } from "./database.js";
 import { DatabaseClient } from "@warden/shared";
+import { redactData } from "../scanner/redaction.js";
 
 export class TelemetryService {
   private readonly db: TelemetryDatabase;
@@ -43,8 +44,8 @@ export class TelemetryService {
       agentId: input.agentId,
       toolId: input.toolId,
       toolName: input.toolName,
-      arguments: input.arguments,
-      result: input.result,
+      arguments: redactData(input.arguments).redactedContent as Record<string, unknown>,
+      result: redactData(input.result).redactedContent,
       policyDecision: input.policyDecision,
       scannerVerdict: input.scannerVerdict,
       latencyMs: input.latencyMs,
@@ -66,8 +67,8 @@ export class TelemetryService {
       agentId: input.agentId,
       toolId: input.toolId,
       toolName: input.toolName,
-      arguments: input.arguments,
-      result: input.result,
+      arguments: redactData(input.arguments).redactedContent as Record<string, unknown>,
+      result: redactData(input.result).redactedContent,
       policyDecision: input.policyDecision,
       scannerVerdict: input.scannerVerdict,
       latencyMs: input.latencyMs,
