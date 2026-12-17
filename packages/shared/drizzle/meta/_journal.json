@@ -29,6 +29,13 @@
       "when": 1797522000000,
       "tag": "0003_agent_activation",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797523000000,
+      "tag": "0004_agent_lookup_indexes",
+      "breakpoints": true
     }
   ]
 }
