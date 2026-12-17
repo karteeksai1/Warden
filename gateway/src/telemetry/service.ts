@@ -150,7 +150,12 @@ export class TelemetryService {
   }
 
   async getApprovalById(id: string, requesterAgentId?: string): Promise<ApprovalRecord | null> {
-    return this.db.findApprovalById(id, requesterAgentId);
+    let approval = await this.db.findApprovalById(id, requesterAgentId);
+    if (approval?.status === "pending" && approval.expiresAt <= new Date()) {
+      approval = await this.db.expireApproval(id);
+      if (approval && requesterAgentId && approval.requesterAgentId !== requesterAgentId) return null;
+    }
+    return approval;
   }
 
   async approve(id: string, decidedBy?: string): Promise<ApprovalRecord | null> {
