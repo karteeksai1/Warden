@@ -53,11 +53,27 @@ export class DownstreamManager {
   private readonly servers: Map<string, ServerConnectionState> = new Map();
   private readonly toolRegistry: Map<string, NamespacedTool> = new Map();
   private readonly circuits = new Map<string, CircuitState>();
+  private readonly inFlight = new Map<string, number>();
   constructor(
     private readonly requestTimeoutMs = 10_000,
     private readonly circuitFailureThreshold = 5,
-    private readonly circuitCooldownMs = 30_000
+    private readonly circuitCooldownMs = 30_000,
+    private readonly maxConcurrentCallsPerServer = 50
   ) {}
+
+  private acquireCallSlot(serverName: string): void {
+    const count = this.inFlight.get(serverName) ?? 0;
+    if (count >= this.maxConcurrentCallsPerServer) {
+      throw new Error(`Downstream concurrency limit reached for ${serverName}`);
+    }
+    this.inFlight.set(serverName, count + 1);
+  }
+
+  private releaseCallSlot(serverName: string): void {
+    const count = this.inFlight.get(serverName) ?? 0;
+    if (count <= 1) this.inFlight.delete(serverName);
+    else this.inFlight.set(serverName, count - 1);
+  }
 
   private beforeToolCall(serverName: string): void {
     const circuit = this.circuits.get(serverName);
@@ -208,18 +224,23 @@ export class DownstreamManager {
       throw new Error(`Server ${namespacedTool.serverName} unavailable`);
     }
 
-    this.beforeToolCall(namespacedTool.serverName);
+    this.acquireCallSlot(namespacedTool.serverName);
     try {
-      const result = await serverState.client.callTool({
-        name: namespacedTool.originalName,
-        arguments: args
-      }, undefined, { timeout: this.requestTimeoutMs });
-      this.recordToolCallSuccess(namespacedTool.serverName);
-      return result as CallToolResult;
-    } catch (error) {
-      this.recordToolCallFailure(namespacedTool.serverName);
-      serverState.status = "unhealthy";
-      throw error;
+      this.beforeToolCall(namespacedTool.serverName);
+      try {
+        const result = await serverState.client.callTool({
+          name: namespacedTool.originalName,
+          arguments: args
+        }, undefined, { timeout: this.requestTimeoutMs });
+        this.recordToolCallSuccess(namespacedTool.serverName);
+        return result as CallToolResult;
+      } catch (error) {
+        this.recordToolCallFailure(namespacedTool.serverName);
+        serverState.status = "unhealthy";
+        throw error;
+      }
+    } finally {
+      this.releaseCallSlot(namespacedTool.serverName);
     }
   }
 
