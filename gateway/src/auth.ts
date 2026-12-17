@@ -122,6 +122,32 @@ export class AuthService {
     };
   }
 
+  async updateAgentAccess(
+    id: string,
+    access: { role: "agent" | "operator" | "admin"; allowedTools: string[] }
+  ): Promise<AuthenticatedAgent | null> {
+    if (!this.dbClient) throw new Error("Persistent storage is required to update agent access");
+    const target = await this.dbClient.select({ id: agents.id, role: agents.role, active: agents.active })
+      .from(agents).where(eq(agents.id, id)).limit(1);
+    if (!target[0]) return null;
+    if (target[0].active && target[0].role === "admin" && access.role !== "admin") {
+      const activeAdmins = await this.dbClient.select({ id: agents.id }).from(agents)
+        .where(and(eq(agents.role, "admin"), eq(agents.active, true)));
+      if (activeAdmins.length <= 1) throw new Error("Cannot demote the last active administrator");
+    }
+    const [row] = await this.dbClient.update(agents).set(access)
+      .where(eq(agents.id, id)).returning();
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      apiKeyHash: row.apiKeyHash,
+      role: row.role as AuthenticatedAgent["role"],
+      allowedTools: row.allowedTools as string[],
+      active: row.active
+    };
+  }
+
   async revokeAgent(id: string): Promise<boolean> {
     if (!this.dbClient) throw new Error("Persistent storage is required to revoke an agent");
     const target = await this.dbClient.select({ id: agents.id, role: agents.role })
