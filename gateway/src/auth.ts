@@ -42,13 +42,19 @@ export class AuthService {
     this.inMemoryAgents.set(agent.apiKeyHash, agent);
   }
 
-  async registerAgent(name: string, rawApiKey: string): Promise<AuthenticatedAgent> {
+  async registerAgent(
+    name: string,
+    rawApiKey: string,
+    access: { role?: "agent" | "operator" | "admin"; allowedTools?: string[] } = {}
+  ): Promise<AuthenticatedAgent> {
     const keyHash = hashApiKey(rawApiKey);
 
     if (this.dbClient) {
       const [inserted] = await this.dbClient.insert(agents).values({
         name,
-        apiKeyHash: keyHash
+        apiKeyHash: keyHash,
+        role: access.role ?? "agent",
+        allowedTools: access.allowedTools ?? []
       }).returning();
 
       if (!inserted) {
@@ -58,7 +64,9 @@ export class AuthService {
       const agentRecord: AuthenticatedAgent = {
         id: inserted.id,
         name: inserted.name,
-        apiKeyHash: inserted.apiKeyHash
+        apiKeyHash: inserted.apiKeyHash,
+        role: inserted.role as AuthenticatedAgent["role"],
+        allowedTools: inserted.allowedTools as string[]
       };
       this.inMemoryAgents.set(keyHash, agentRecord);
       return agentRecord;
@@ -67,7 +75,9 @@ export class AuthService {
     const localAgent: AuthenticatedAgent = {
       id: crypto.randomUUID(),
       name,
-      apiKeyHash: keyHash
+      apiKeyHash: keyHash,
+      role: access.role ?? "agent",
+      allowedTools: access.allowedTools ?? []
     };
     this.inMemoryAgents.set(keyHash, localAgent);
     return localAgent;
@@ -91,7 +101,9 @@ export class AuthService {
           const agentRecord: AuthenticatedAgent = {
             id: found[0].id,
             name: found[0].name,
-            apiKeyHash: found[0].apiKeyHash
+            apiKeyHash: found[0].apiKeyHash,
+            role: found[0].role as AuthenticatedAgent["role"],
+            allowedTools: found[0].allowedTools as string[]
           };
           this.inMemoryAgents.set(keyHash, agentRecord);
           return { authenticated: true, agent: agentRecord };
