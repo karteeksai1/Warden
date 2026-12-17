@@ -77,6 +77,24 @@ describe("Gateway Telemetry & Trace System", () => {
     unsubscribe();
   });
 
+  it("redacts sensitive values from trace arguments and results before persistence", async () => {
+    const telemetry = new TelemetryService(new InMemoryTelemetryDatabase());
+    const trace = await telemetry.recordTrace({
+      sessionId: "sensitive-session",
+      toolName: "orders.get_order",
+      arguments: { customer: { email: "private@example.com" }, credential: "api_key=abcdefghijklmnopqrstuvwx" },
+      result: { contact: "private@example.com" },
+      policyDecision: "allow",
+      latencyMs: 1
+    });
+
+    expect(JSON.stringify(trace.arguments)).not.toContain("private@example.com");
+    expect(JSON.stringify(trace.arguments)).not.toContain("abcdefghijklmnopqrstuvwx");
+    expect(JSON.stringify(trace.result)).not.toContain("private@example.com");
+    expect(JSON.stringify(trace.arguments)).toContain("[REDACTED_EMAIL]");
+    expect(JSON.stringify(trace.arguments)).toContain("[REDACTED_API_KEY]");
+  });
+
   it("should manage approvals lifecycle from creation to decision", async () => {
     const database = new InMemoryTelemetryDatabase();
     const telemetry = new TelemetryService(database);
