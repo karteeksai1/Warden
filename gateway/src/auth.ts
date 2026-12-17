@@ -49,6 +49,16 @@ export class AuthService {
     this.dbClient = dbClient;
   }
 
+  async checkDatabaseHealth(): Promise<boolean> {
+    if (!this.dbClient) return true;
+    try {
+      await this.dbClient.select({ id: agents.id }).from(agents).limit(1);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   registerInMemoryAgent(agent: AuthenticatedAgent): void {
     this.inMemoryAgents.set(agent.apiKeyHash, agent);
   }
