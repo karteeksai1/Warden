@@ -3,7 +3,7 @@ import { pgTable, uuid, text, timestamp, boolean, jsonb, integer, pgEnum, index 
 export const serverTransportEnum = pgEnum("server_transport", ["http", "stdio"]);
 export const serverStatusEnum = pgEnum("server_status", ["healthy", "unhealthy", "disabled"]);
 export const policyDecisionEnum = pgEnum("policy_decision", ["allow", "deny", "require_approval"]);
-export const approvalStatusEnum = pgEnum("approval_status", ["pending", "approved", "rejected", "expired", "executed"]);
+export const approvalStatusEnum = pgEnum("approval_status", ["pending", "approved", "rejected", "expired", "executing", "executed"]);
 
 export const agents = pgTable("agents", {
   id: uuid("id").primaryKey().defaultRandom(),
