@@ -83,6 +83,31 @@ export function createGatewayMcpServer(
       return { isError: true, content: [{ type: "text", text: "Tool access denied by gateway policy" }] };
     }
 
+    if (!gatewayTool && router && scanner) {
+      const toolRecord = await router.findToolByName(name);
+      const downstreamTool = downstreamManager.getTool(name);
+      const schemaVerdict = toolRecord && downstreamTool
+        ? await scanner.verifyToolSchema(toolRecord.id, {
+            name: downstreamTool.namespacedName,
+            description: downstreamTool.description,
+            inputSchema: downstreamTool.inputSchema
+          })
+        : { safe: false, reason: "Tool is missing from the approved registry", quarantined: false };
+      if (!schemaVerdict.safe) {
+        telemetry?.recordTraceAsync({
+          sessionId,
+          agentId,
+          toolName: name,
+          arguments: args,
+          result: { error: schemaVerdict.reason },
+          policyDecision: "deny",
+          scannerVerdict: schemaVerdict,
+          latencyMs: Math.round(performance.now() - startTime)
+        });
+        return { isError: true, content: [{ type: "text", text: "Tool blocked by schema integrity policy" }] };
+      }
+    }
+
     if (scanner) {
       const inputVerdict = scanner.scanAndSanitizeInput(args);
       if (inputVerdict.hasInjection) {
