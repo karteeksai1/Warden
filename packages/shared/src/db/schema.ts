@@ -13,7 +13,10 @@ export const agents = pgTable("agents", {
   allowedTools: jsonb("allowed_tools").$type<string[]>().default([]).notNull(),
   active: boolean("active").default(true).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
-});
+}, (table) => ({
+  agentsApiKeyHashIndex: index("agents_api_key_hash_idx").on(table.apiKeyHash),
+  agentsActiveIndex: index("agents_active_idx").on(table.active)
+}));
 
 export const servers = pgTable("servers", {
   id: uuid("id").primaryKey().defaultRandom(),
