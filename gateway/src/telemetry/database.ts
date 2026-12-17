@@ -22,7 +22,15 @@ export interface TelemetryDatabase {
 }
 
 export function computeArgumentsHash(args: unknown): string {
-  const normalized = typeof args === "object" && args !== null ? JSON.stringify(args) : String(args ?? "");
+  const canonicalize = (value: unknown): string => {
+    if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;
+    if (value !== null && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalize(record[key])}`).join(",")}}`;
+    }
+    return JSON.stringify(value) ?? "null";
+  };
+  const normalized = canonicalize(args);
   return crypto.createHash("sha256").update(normalized).digest("hex");
 }
 
