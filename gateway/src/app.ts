@@ -23,7 +23,7 @@ export function createGatewayApp(
     res.setHeader("Cache-Control", "no-store");
     next();
   });
-  app.use(express.json());
+  app.use(express.json({ limit: "1mb", strict: true }));
   const activeTransports = new Map<string, SSEServerTransport>();
   const authMiddleware = authService.createMiddleware();
   const telemetryService = telemetry ?? new TelemetryService();
