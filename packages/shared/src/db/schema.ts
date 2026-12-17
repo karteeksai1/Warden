@@ -11,6 +11,7 @@ export const agents = pgTable("agents", {
   apiKeyHash: text("api_key_hash").notNull(),
   role: text("role").default("agent").notNull(),
   allowedTools: jsonb("allowed_tools").$type<string[]>().default([]).notNull(),
+  active: boolean("active").default(true).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 });
 
