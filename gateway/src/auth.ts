@@ -8,6 +8,15 @@ export function hashApiKey(apiKey: string): string {
   return crypto.createHash("sha256").update(apiKey).digest("hex");
 }
 
+export function agentCanAccessTool(agent: AuthenticatedAgent | undefined, toolName: string): boolean {
+  if (!agent) return false;
+  if (agent.role === "admin" || agent.role === "operator") return true;
+  return (agent.allowedTools ?? []).some((pattern) => {
+    const escaped = pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+    return new RegExp(`^${escaped}$`).test(toolName);
+  });
+}
+
 export function extractApiKey(req: Request): string | undefined {
   const headerKey = req.headers["x-api-key"] || req.headers["X-API-KEY"];
   if (typeof headerKey === "string" && headerKey.trim().length > 0) {
