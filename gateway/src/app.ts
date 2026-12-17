@@ -290,6 +290,28 @@ export function createGatewayApp(
     }
   });
 
+  app.patch("/agents/:id/access", authService.createRoleMiddleware("admin"), async (req: Request, res: Response) => {
+    const role = req.body?.role;
+    const allowedTools = req.body?.allowedTools;
+    if (!(["agent", "operator", "admin"] as unknown[]).includes(role) ||
+        !Array.isArray(allowedTools) || allowedTools.length > 100 ||
+        !allowedTools.every((pattern: unknown) => typeof pattern === "string" && pattern.length > 0 && pattern.length <= 128 && /^[A-Za-z0-9_.*-]+$/.test(pattern))) {
+      res.status(400).json({ error: "Provide a valid role and up to 100 tool glob patterns" });
+      return;
+    }
+    try {
+      const agent = await authService.updateAgentAccess(String(req.params.id), { role, allowedTools });
+      if (!agent) {
+        res.status(404).json({ error: "Agent not found" });
+        return;
+      }
+      res.json({ id: agent.id, name: agent.name, role: agent.role, allowedTools: agent.allowedTools });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      res.status(message.includes("last active administrator") ? 409 : 500).json({ error: message });
+    }
+  });
+
   app.post("/agents/:id/revoke", authService.createRoleMiddleware("admin"), async (req: Request, res: Response) => {
     try {
       const revoked = await authService.revokeAgent(String(req.params.id));
