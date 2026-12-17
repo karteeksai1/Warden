@@ -60,12 +60,13 @@ async function bootstrap() {
     }
   }));
 
+  const telemetryService = new TelemetryService(dbClient);
   const app = createGatewayApp(
     authService,
     downstreamManager,
     undefined,
     new SecurityScanner(dbClient),
-    new TelemetryService(dbClient)
+    telemetryService
   );
 
   const httpServer = app.listen(env.PORT, () => {
@@ -78,7 +79,8 @@ async function bootstrap() {
     forceExit.unref();
     httpServer.closeAllConnections();
     httpServer.close(() => {
-      void Promise.allSettled([downstreamManager.disconnectAll(), closeDatabaseClient(dbClient)])
+      void Promise.allSettled([downstreamManager.disconnectAll(), telemetryService.flush()])
+        .then(() => closeDatabaseClient(dbClient))
         .finally(() => {
           clearTimeout(forceExit);
           process.exit(0);
