@@ -136,4 +136,18 @@ export class AuthService {
       next();
     };
   }
+
+  createRoleMiddleware(...allowedRoles: Array<"agent" | "operator" | "admin">) {
+    const authenticate = this.createMiddleware();
+    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      await authenticate(req, res, () => {
+        const agent = (req as Request & { agent?: AuthenticatedAgent }).agent;
+        if (!agent || !allowedRoles.includes(agent.role ?? "agent")) {
+          res.status(403).json({ error: "Forbidden", message: "Insufficient role" });
+          return;
+        }
+        next();
+      });
+    };
+  }
 }
