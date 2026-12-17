@@ -17,6 +17,8 @@ describe("Environment Schema Validation", () => {
     expect(result.NEON_DATABASE_URL).toBe(validBaseConfig.NEON_DATABASE_URL);
     expect(result.DATABASE_URL).toBe(validBaseConfig.NEON_DATABASE_URL);
     expect(result.REDIS_URL).toBe(validBaseConfig.REDIS_URL);
+    expect(result.AGENT_REQUESTS_PER_MINUTE).toBe(30);
+    expect(result.DAILY_REFUND_CAP_USD).toBe(1_000);
     expect(result.PINECONE_API_KEY).toBe(validBaseConfig.PINECONE_API_KEY);
     expect(result.PINECONE_INDEX_NAME).toBe(validBaseConfig.PINECONE_INDEX_NAME);
   });
@@ -122,6 +124,21 @@ describe("Environment Schema Validation", () => {
 
     const result = safeParseEnvironment(config);
     expect(result.success).toBe(false);
+  });
+
+  it("should coerce configured distributed policy limits", () => {
+    const result = parseEnvironment({
+      ...validBaseConfig,
+      AGENT_REQUESTS_PER_MINUTE: "60",
+      DAILY_REFUND_CAP_USD: "2500.50"
+    });
+    expect(result.AGENT_REQUESTS_PER_MINUTE).toBe(60);
+    expect(result.DAILY_REFUND_CAP_USD).toBe(2_500.5);
+  });
+
+  it("should reject non-positive distributed policy limits", () => {
+    expect(safeParseEnvironment({ ...validBaseConfig, AGENT_REQUESTS_PER_MINUTE: "0" }).success).toBe(false);
+    expect(safeParseEnvironment({ ...validBaseConfig, DAILY_REFUND_CAP_USD: "-1" }).success).toBe(false);
   });
 
   it("should reject when both NEON_DATABASE_URL and DATABASE_URL are missing", () => {
