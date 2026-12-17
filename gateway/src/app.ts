@@ -1,4 +1,5 @@
 import express, { Request, Response } from "express";
+import crypto from "node:crypto";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import { AuthService } from "./auth.js";
 import { DownstreamManager } from "./downstream.js";
@@ -263,6 +264,33 @@ export function createGatewayApp(
         total_servers: serverList.length,
         total_tools: allTools.length
       });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/agents/:id/rotate-key", authService.createRoleMiddleware("admin"), async (req: Request, res: Response) => {
+    try {
+      const apiKey = crypto.randomBytes(32).toString("base64url");
+      const agent = await authService.rotateAgentKey(String(req.params.id), apiKey);
+      if (!agent) {
+        res.status(404).json({ error: "Agent not found" });
+        return;
+      }
+      res.json({ id: agent.id, name: agent.name, apiKey });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/agents/:id/revoke", authService.createRoleMiddleware("admin"), async (req: Request, res: Response) => {
+    try {
+      const revoked = await authService.revokeAgent(String(req.params.id));
+      if (!revoked) {
+        res.status(404).json({ error: "Agent not found" });
+        return;
+      }
+      res.status(204).end();
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
     }
