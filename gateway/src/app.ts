@@ -33,7 +33,7 @@ export function createGatewayApp(
     next();
   });
   app.use(express.json({ limit: "1mb", strict: true }));
-  const activeTransports = new Map<string, SSEServerTransport>();
+  const activeTransports = new Map<string, { transport: SSEServerTransport; agentId: string }>();
   const authMiddleware = authService.createMiddleware();
   const operatorMiddleware = authService.createRoleMiddleware("operator", "admin");
   const telemetryService = telemetry ?? new TelemetryService();
@@ -71,7 +71,12 @@ export function createGatewayApp(
   app.get("/sse", authMiddleware, async (req: Request, res: Response) => {
     const transport = new SSEServerTransport("/message", res);
     const sessionId = transport.sessionId;
-    activeTransports.set(sessionId, transport);
+    const agentId = (req as Request & { agent?: { id: string } }).agent?.id;
+    if (!agentId) {
+      res.status(401).end();
+      return;
+    }
+    activeTransports.set(sessionId, { transport, agentId });
 
     res.on("close", () => {
       activeTransports.delete(sessionId);
@@ -96,14 +101,20 @@ export function createGatewayApp(
       return;
     }
 
-    const transport = activeTransports.get(sessionId);
+    const activeSession = activeTransports.get(sessionId);
 
-    if (!transport) {
+    if (!activeSession) {
       res.status(404).json({ error: `Session not found: ${sessionId}` });
       return;
     }
 
-    await transport.handlePostMessage(req, res);
+    const agentId = (req as Request & { agent?: { id: string } }).agent?.id;
+    if (activeSession.agentId !== agentId) {
+      res.status(403).json({ error: "Session belongs to another agent" });
+      return;
+    }
+
+    await activeSession.transport.handlePostMessage(req, res);
   });
 
   app.get("/traces", operatorMiddleware, async (req: Request, res: Response) => {
