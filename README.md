@@ -199,6 +199,8 @@ The current bootstrap does not yet synchronize downstream tools into the Pinecon
 
 Administrators can rotate a credential with `POST /agents/:id/rotate-key`; the response contains the new key once. Revoke a credential with `POST /agents/:id/revoke`. Database-backed authentication checks the active status on each request so revocation takes effect across gateway instances without waiting for a local cache to expire.
 
+Administrators can change an agent's role and allowed tool globs with `PATCH /agents/:id/access`, using a body such as `{ "role": "agent", "allowedTools": ["orders.*", "kb.search_policy"] }`. The gateway prevents revoking or demoting the last active administrator.
+
 ### Running Locally
 
 Run all services concurrently (Gateway, Downstream Servers, and Dashboard):
