@@ -6,11 +6,9 @@ import { SecurityScanner } from "./scanner.js";
 import { TelemetryService } from "./telemetry/index.js";
 import { agentCanAccessTool, ToolAccessPrincipal } from "./auth.js";
 
-export interface SessionContext {
+export interface SessionContext extends ToolAccessPrincipal {
   sessionId?: string;
   agentId?: string;
-  role?: "agent" | "operator" | "admin";
-  allowedTools?: string[];
 }
 
 export function createGatewayMcpServer(
