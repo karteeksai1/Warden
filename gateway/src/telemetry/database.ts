@@ -414,7 +414,7 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
       .update(approvalsTable)
       .set({
         status,
-        decidedBy: decidedBy ?? null,
+        ...(decidedBy === undefined ? {} : { decidedBy }),
         decidedAt: now
       })
       .where(and(
