@@ -9,6 +9,8 @@ export const agents = pgTable("agents", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull().unique(),
   apiKeyHash: text("api_key_hash").notNull(),
+  role: text("role").default("agent").notNull(),
+  allowedTools: jsonb("allowed_tools").$type<string[]>().default([]).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 });
 
