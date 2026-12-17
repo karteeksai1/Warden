@@ -8,6 +8,13 @@ import { SecurityScanner } from "./scanner.js";
 import { TelemetryService, ApprovalStatus, PolicyDecision } from "./telemetry/index.js";
 import { computeArgumentsHash } from "./telemetry/database.js";
 
+function boundedQueryInteger(value: unknown, fallback: number, maximum: number): number {
+  if (value === undefined) return fallback;
+  const parsed = Number.parseInt(String(value), 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(0, Math.min(parsed, maximum));
+}
+
 export function createGatewayApp(
   authService: AuthService,
   downstreamManager: DownstreamManager,
@@ -83,8 +90,8 @@ export function createGatewayApp(
 
   app.get("/traces", operatorMiddleware, async (req: Request, res: Response) => {
     try {
-      const limit = req.query.limit ? Number.parseInt(String(req.query.limit), 10) : undefined;
-      const offset = req.query.offset ? Number.parseInt(String(req.query.offset), 10) : undefined;
+      const limit = boundedQueryInteger(req.query.limit, 50, 500);
+      const offset = boundedQueryInteger(req.query.offset, 0, 100_000);
       const sessionId = req.query.sessionId ? String(req.query.sessionId) : undefined;
       const agentId = req.query.agentId ? String(req.query.agentId) : undefined;
       const toolName = req.query.toolName ? String(req.query.toolName) : undefined;
@@ -147,8 +154,8 @@ export function createGatewayApp(
     try {
       const status = req.query.status as ApprovalStatus | undefined;
       const toolName = req.query.toolName ? String(req.query.toolName) : undefined;
-      const limit = req.query.limit ? Number.parseInt(String(req.query.limit), 10) : undefined;
-      const offset = req.query.offset ? Number.parseInt(String(req.query.offset), 10) : undefined;
+      const limit = boundedQueryInteger(req.query.limit, 50, 500);
+      const offset = boundedQueryInteger(req.query.offset, 0, 100_000);
 
       const approvals = await telemetryService.listApprovals({
         status,
