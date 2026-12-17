@@ -152,9 +152,10 @@ export class AuthService {
           return { authenticated: true, agent: agentRecord };
         }
       } catch (error) {
+        process.stderr.write(`Authentication store lookup failed: ${error instanceof Error ? error.name : "unknown error"}\n`);
         return {
           authenticated: false,
-          error: `Database authentication error: ${error instanceof Error ? error.message : String(error)}`
+          error: "Authentication service unavailable"
         };
       }
     }
