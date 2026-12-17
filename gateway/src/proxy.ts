@@ -353,6 +353,15 @@ export function createGatewayMcpServer(
             return { isError: true, content: [{ type: "text", text: "Refund denied because the shared daily refund limit would be exceeded" }] };
           }
         } catch {
+          telemetry?.recordTraceAsync({
+            sessionId,
+            agentId,
+            toolName: name,
+            arguments: args,
+            result: { error: "Policy store unavailable" },
+            policyDecision: "deny",
+            latencyMs: Math.round(performance.now() - startTime)
+          });
           return { isError: true, content: [{ type: "text", text: "Refund denied because the policy service is unavailable" }] };
         }
       }

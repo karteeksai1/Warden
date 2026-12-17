@@ -82,6 +82,10 @@ export function createGatewayApp(
       res.status(401).end();
       return;
     }
+    if (!options.policyEnforcer) {
+      res.status(503).json({ error: "Redis policy service is required before MCP sessions can be opened" });
+      return;
+    }
     const maxSessions = options.maxMcpSessionsPerAgent ?? 10;
     const currentSessions = Array.from(activeTransports.values()).filter((session) => session.agentId === agentId).length;
     if (currentSessions >= maxSessions) {
@@ -282,7 +286,11 @@ export function createGatewayApp(
         res.status(409).json({ error: "Approval arguments failed integrity verification" });
         return;
       }
-      if (pending.toolName === "refunds.issue_refund" && options.policyEnforcer) {
+      if (pending.toolName === "refunds.issue_refund") {
+        if (!options.policyEnforcer) {
+          res.status(503).json({ error: "Policy service is unavailable. Approval was not executed." });
+          return;
+        }
         try {
           const quota = await options.policyEnforcer.reserveDailyRefund(Number(pending.arguments.amount), pending.id);
           if (!quota.allowed) {
