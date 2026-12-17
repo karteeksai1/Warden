@@ -8,6 +8,8 @@ import { TelemetryService } from "./telemetry/index.js";
 export interface SessionContext {
   sessionId?: string;
   agentId?: string;
+  role?: "agent" | "operator" | "admin";
+  allowedTools?: string[];
 }
 
 export function createGatewayMcpServer(
