@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 import {
   MOCK_ANALYTICS,
   MOCK_APPROVALS,
@@ -26,9 +28,15 @@ let localSecurityEvents: SecurityEvent[] = [...MOCK_SECURITY_EVENTS];
 const localAnalytics: AnalyticsSummary = { ...MOCK_ANALYTICS };
 const localSessions: Record<string, SessionReplayData> = { ...MOCK_SESSION_REPLAYS };
 const OPERATOR_KEY_STORAGE_KEY = "warden.operatorApiKey";
+const DEMO_MODE = import.meta.env.VITE_WARDEN_DEMO_MODE === "true";
 
 function gatewayFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const operatorKey = typeof window === "undefined" ? null : window.sessionStorage.getItem(OPERATOR_KEY_STORAGE_KEY);
+  let operatorKey: string | null = null;
+  try {
+    operatorKey = typeof window === "undefined" ? null : window.sessionStorage.getItem(OPERATOR_KEY_STORAGE_KEY);
+  } catch {
+    // The request proceeds unauthenticated and the gateway rejects protected routes.
+  }
   const headers = new Headers(init.headers);
   if (operatorKey) headers.set("x-api-key", operatorKey);
   return fetch(input, { ...init, headers });
@@ -40,14 +48,26 @@ async function responseError(response: Response): Promise<Error> {
 }
 
 export const api = {
+  isDemoMode(): boolean {
+    return DEMO_MODE;
+  },
+
   getOperatorKey(): string {
-    return typeof window === "undefined" ? "" : window.sessionStorage.getItem(OPERATOR_KEY_STORAGE_KEY) ?? "";
+    try {
+      return typeof window === "undefined" ? "" : window.sessionStorage.getItem(OPERATOR_KEY_STORAGE_KEY) ?? "";
+    } catch {
+      return "";
+    }
   },
 
   setOperatorKey(key: string): void {
     if (typeof window === "undefined") return;
-    if (key.trim()) window.sessionStorage.setItem(OPERATOR_KEY_STORAGE_KEY, key.trim());
-    else window.sessionStorage.removeItem(OPERATOR_KEY_STORAGE_KEY);
+    try {
+      if (key.trim()) window.sessionStorage.setItem(OPERATOR_KEY_STORAGE_KEY, key.trim());
+      else window.sessionStorage.removeItem(OPERATOR_KEY_STORAGE_KEY);
+    } catch {
+      throw new Error("This browser does not allow session storage. The operator key was not saved.");
+    }
   },
 
   // Check if live backend gateway is online
@@ -67,32 +87,39 @@ export const api = {
   // Traces / Live Feed
   async getTraces(): Promise<TraceRecord[]> {
     try {
-      const res = await fetch("/api/traces", { signal: AbortSignal.timeout(1500) });
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Fallback
+      const res = await gatewayFetch("/api/traces", { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw await responseError(res);
+      const traces = await res.json() as TraceRecord[];
+      return traces.map((trace) => ({ ...trace, agentName: trace.agentName || trace.agentId || "Unknown agent" }));
+    } catch (error) {
+      if (!DEMO_MODE) throw error;
     }
     return [...localTraces];
   },
 
   // Add new synthetic trace (for live feed testing/simulation)
   async pushSimulatedTrace(trace: TraceRecord): Promise<void> {
+    if (!DEMO_MODE) throw new Error("Simulated traces are available only in dashboard demo mode");
     localTraces = [trace, ...localTraces];
   },
 
   // Approvals Queue
   async getApprovals(): Promise<ApprovalRecord[]> {
-    const res = await gatewayFetch("/api/approvals", { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) throw await responseError(res);
-    return await res.json();
+    try {
+      const res = await gatewayFetch("/api/approvals", { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw await responseError(res);
+      return await res.json();
+    } catch (error) {
+      if (!DEMO_MODE) throw error;
+      return [...localApprovals];
+    }
   },
 
   async decideApproval(
     approvalId: string,
     decision: "approved" | "rejected"
   ): Promise<ApprovalRecord> {
+    if (DEMO_MODE) throw new Error("Approval decisions are disabled while dashboard demo mode is active");
     const action = decision === "approved" ? "approve" : "deny";
     const res = await gatewayFetch(`/api/approvals/${encodeURIComponent(approvalId)}/${action}`, {
       method: "POST",
@@ -106,6 +133,7 @@ export const api = {
     approvalId: string,
     outcome: "executed" | "not_executed"
   ): Promise<ApprovalRecord> {
+    if (DEMO_MODE) throw new Error("Approval reconciliation is disabled while dashboard demo mode is active");
     const res = await gatewayFetch(`/api/approvals/${encodeURIComponent(approvalId)}/reconcile`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -118,12 +146,22 @@ export const api = {
   // Servers
   async getServers(): Promise<ServerRecord[]> {
     try {
-      const res = await fetch("/api/servers", { signal: AbortSignal.timeout(1500) });
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Fallback
+      const res = await gatewayFetch("/api/servers", { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw await responseError(res);
+      const body = await res.json() as { servers?: Array<Record<string, unknown>> };
+      if (!Array.isArray(body.servers)) throw new Error("Gateway returned an invalid server list");
+      return body.servers.map((server) => ({
+        id: String(server.name),
+        name: String(server.name),
+        transport: server.transport === "stdio" ? "stdio" : "http",
+        endpoint: String(server.endpoint ?? ""),
+        status: server.status === "healthy" || server.status === "disabled" ? server.status : "unhealthy",
+        toolCount: Number(server.tools_count ?? 0),
+        latencyMs: Number(server.latency_ms ?? 0),
+        lastHealthCheckAt: new Date().toISOString()
+      }));
+    } catch (error) {
+      if (!DEMO_MODE) throw error;
     }
     return [...localServers];
   },
@@ -131,17 +169,38 @@ export const api = {
   // Tools
   async getTools(): Promise<ToolItem[]> {
     try {
-      const res = await fetch("/api/tools", { signal: AbortSignal.timeout(1500) });
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Fallback
+      const res = await gatewayFetch("/api/tools", { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw await responseError(res);
+      const body = await res.json() as { tools?: Array<Record<string, unknown>> };
+      if (!Array.isArray(body.tools)) throw new Error("Gateway returned an invalid tool list");
+      return body.tools.map((tool) => {
+        const name = String(tool.name);
+        const schemaHash = String(tool.schemaHash ?? tool.schema_hash ?? "");
+        const approvedHash = typeof tool.approvedHash === "string" ? tool.approvedHash : null;
+        return {
+          id: String(tool.id),
+          serverId: String(tool.serverId ?? tool.server_id ?? name.split(".")[0]),
+          serverName: String(tool.serverName ?? name.split(".")[0]),
+          name,
+          description: String(tool.description ?? ""),
+          inputSchema: tool.inputSchema as ToolItem["inputSchema"],
+          schemaHash,
+          approvedHash,
+          hashStatus: approvedHash === null ? "unapproved" : approvedHash === schemaHash ? "verified" : "mismatched",
+          quarantined: tool.quarantined === true,
+          isCore: tool.isCore === true,
+          createdAt: String(tool.createdAt ?? new Date().toISOString()),
+          updatedAt: String(tool.updatedAt ?? new Date().toISOString())
+        };
+      });
+    } catch (error) {
+      if (!DEMO_MODE) throw error;
     }
     return [...localTools];
   },
 
   async toggleQuarantine(toolId: string, quarantined: boolean): Promise<ToolItem> {
+    if (DEMO_MODE) throw new Error("Gateway mutations are disabled while dashboard demo mode is active");
     if (!quarantined) throw new Error("The gateway does not currently support removing a tool from quarantine");
     const res = await gatewayFetch(`/api/tools/${encodeURIComponent(toolId)}/quarantine`, { method: "POST" });
     if (!res.ok) throw await responseError(res);
@@ -149,6 +208,7 @@ export const api = {
   },
 
   async approveToolSchemaHash(toolId: string): Promise<ToolItem> {
+    if (DEMO_MODE) throw new Error("Gateway mutations are disabled while dashboard demo mode is active");
     const res = await gatewayFetch(`/api/tools/${encodeURIComponent(toolId)}/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -161,12 +221,11 @@ export const api = {
   // Security Events
   async getSecurityEvents(): Promise<SecurityEvent[]> {
     try {
-      const res = await fetch("/api/security-events", { signal: AbortSignal.timeout(1500) });
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Fallback
+      const res = await gatewayFetch("/api/security-events", { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw await responseError(res);
+      return await res.json();
+    } catch (error) {
+      if (!DEMO_MODE) throw error;
     }
     return [...localSecurityEvents];
   },
@@ -174,12 +233,11 @@ export const api = {
   // Analytics
   async getAnalytics(): Promise<AnalyticsSummary> {
     try {
-      const res = await fetch("/api/analytics", { signal: AbortSignal.timeout(1500) });
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Fallback
+      const res = await gatewayFetch("/api/analytics", { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw await responseError(res);
+      throw new Error("Live analytics metrics do not yet match the dashboard benchmark schema");
+    } catch (error) {
+      if (!DEMO_MODE) throw error;
     }
     return {
       ...localAnalytics,
@@ -190,17 +248,16 @@ export const api = {
   // Session Replay
   async getSessionReplay(sessionId: string): Promise<SessionReplayData | null> {
     try {
-      const res = await fetch(`/api/sessions/${sessionId}`, { signal: AbortSignal.timeout(1500) });
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Fallback
+      const res = await gatewayFetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw await responseError(res);
+      return await res.json();
+    } catch (error) {
+      if (!DEMO_MODE) throw error;
     }
     return localSessions[sessionId] ?? null;
   },
 
   async getSessionIds(): Promise<string[]> {
-    return Object.keys(localSessions);
+    return DEMO_MODE ? Object.keys(localSessions) : [];
   }
 };

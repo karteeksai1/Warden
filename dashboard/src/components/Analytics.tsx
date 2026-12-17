@@ -27,10 +27,17 @@ const DECISION_COLORS = ["#10b981", "#f59e0b", "#f43f5e"];
 
 export const Analytics: React.FC = () => {
   const [data, setData] = useState<AnalyticsSummary | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchData = async () => {
-    const result = await api.getAnalytics();
-    setData(result);
+    try {
+      const result = await api.getAnalytics();
+      setData(result);
+      setLoadError(null);
+    } catch (error) {
+      setData(null);
+      setLoadError(error instanceof Error ? error.message : String(error));
+    }
   };
 
   useEffect(() => {
@@ -39,8 +46,8 @@ export const Analytics: React.FC = () => {
 
   if (!data) {
     return (
-      <div className="p-12 text-center text-slate-500">
-        Loading analytics telemetry...
+      <div role={loadError ? "alert" : "status"} className={`p-12 text-center ${loadError ? "text-amber-200" : "text-slate-500"}`}>
+        {loadError ? `Live analytics are unavailable. ${loadError}` : "Loading analytics telemetry..."}
       </div>
     );
   }

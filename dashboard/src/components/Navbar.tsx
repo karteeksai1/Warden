@@ -141,22 +141,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               ) : (
                 <>
                   <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  <span className="text-slate-300 font-medium">Gateway Offline • sample data</span>
+                  <span className="text-slate-300 font-medium">Gateway Offline</span>
                   <WifiOff className="w-3.5 h-3.5 text-slate-400 ml-0.5" />
                 </>
               )}
             </button>
 
-            <div className="hidden md:flex items-center gap-3 pl-2 border-l border-slate-800 text-xs font-mono text-slate-400">
-              <div>
-                <span className="text-slate-500">Router P50: </span>
-                <span className="text-cyan-400 font-semibold">0.34ms</span>
-              </div>
-              <div>
-                <span className="text-slate-500">Token Red.: </span>
-                <span className="text-emerald-400 font-semibold">96.6%</span>
-              </div>
-            </div>
           </div>
         </div>
 

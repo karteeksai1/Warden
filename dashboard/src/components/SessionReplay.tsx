@@ -19,26 +19,41 @@ import { api } from "../services/api.js";
 
 export const SessionReplay: React.FC = () => {
   const [sessionIds, setSessionIds] = useState<string[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>("session-ecommerce-4821");
+  const [selectedSessionId, setSelectedSessionId] = useState<string>("");
   const [sessionData, setSessionData] = useState<SessionReplayData | null>(null);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     const loadSessionIds = async () => {
-      const ids = await api.getSessionIds();
-      setSessionIds(ids);
+      try {
+        const ids = await api.getSessionIds();
+        setSessionIds(ids);
+        setSelectedSessionId(ids[0] ?? "");
+        setLoadError(ids.length ? null : "No live session replay endpoint is available yet.");
+      } catch (error) {
+        setSessionIds([]);
+        setSelectedSessionId("");
+        setLoadError(error instanceof Error ? error.message : String(error));
+      }
     };
     loadSessionIds();
   }, []);
 
   useEffect(() => {
     const loadSession = async () => {
-      const data = await api.getSessionReplay(selectedSessionId);
-      setSessionData(data);
-      setCurrentStepIndex(0);
-      setIsPlaying(false);
+      try {
+        const data = await api.getSessionReplay(selectedSessionId);
+        setSessionData(data);
+        setLoadError(data ? null : "Session replay was not found.");
+        setCurrentStepIndex(0);
+        setIsPlaying(false);
+      } catch (error) {
+        setSessionData(null);
+        setLoadError(error instanceof Error ? error.message : String(error));
+      }
     };
     if (selectedSessionId) {
       loadSession();
@@ -63,8 +78,8 @@ export const SessionReplay: React.FC = () => {
 
   if (!sessionData) {
     return (
-      <div className="p-12 text-center text-slate-500">
-        Loading session replay...
+      <div role={loadError ? "alert" : "status"} className={`p-12 text-center ${loadError ? "text-amber-200" : "text-slate-500"}`}>
+        {loadError ? `Session replay is unavailable. ${loadError}` : "Loading session replay..."}
       </div>
     );
   }

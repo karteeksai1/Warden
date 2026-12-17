@@ -34,8 +34,8 @@ function getInitialTab(): TabKey {
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>(getInitialTab);
-  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(2);
-  const [securityAlertsCount, setSecurityAlertsCount] = useState(3);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
+  const [securityAlertsCount, setSecurityAlertsCount] = useState(0);
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [operatorKey, setOperatorKey] = useState(api.getOperatorKey());
 
@@ -56,8 +56,8 @@ export const App: React.FC = () => {
       api.getApprovals().then((value) => ({ status: "fulfilled" as const, value })).catch(() => ({ status: "rejected" as const })),
       api.getSecurityEvents().then((value) => ({ status: "fulfilled" as const, value })).catch(() => ({ status: "rejected" as const }))
     ]);
-    if (approvals.status === "fulfilled") setPendingApprovalsCount(approvals.value.filter((a) => a.status === "pending").length);
-    if (events.status === "fulfilled") setSecurityAlertsCount(events.value.filter((e) => e.severity === "CRITICAL" || e.severity === "HIGH").length);
+    setPendingApprovalsCount(approvals.status === "fulfilled" ? approvals.value.filter((a) => a.status === "pending").length : 0);
+    setSecurityAlertsCount(events.status === "fulfilled" ? events.value.filter((e) => e.severity === "CRITICAL" || e.severity === "HIGH").length : 0);
   };
 
   const saveOperatorKey = () => {
@@ -93,6 +93,12 @@ export const App: React.FC = () => {
         onOperatorKeyChange={setOperatorKey}
         onSaveOperatorKey={saveOperatorKey}
       />
+
+      {api.isDemoMode() && (
+        <div role="status" className="bg-amber-950/80 border-b border-amber-700 px-4 py-2 text-center text-xs font-semibold text-amber-200">
+          DEMO MODE — sample data is displayed and gateway write actions are disabled.
+        </div>
+      )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
         {activeTab === "live-feed" && <LiveFeed />}

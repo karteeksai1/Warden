@@ -23,12 +23,18 @@ export const ServersTools: React.FC = () => {
   const [isUpdating, setIsUpdating] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchData = async () => {
     setIsLoading(true);
-    const [srvData, toolData] = await Promise.all([api.getServers(), api.getTools()]);
-    setServers(srvData);
-    setTools(toolData);
+    setLoadError(null);
+    const [serversResult, toolsResult] = await Promise.allSettled([api.getServers(), api.getTools()]);
+    setServers(serversResult.status === "fulfilled" ? serversResult.value : []);
+    setTools(toolsResult.status === "fulfilled" ? toolsResult.value : []);
+    const errors = [serversResult, toolsResult]
+      .filter((result): result is PromiseRejectedResult => result.status === "rejected")
+      .map((result) => result.reason instanceof Error ? result.reason.message : String(result.reason));
+    setLoadError(errors.length ? errors.join(". ") : null);
     setIsLoading(false);
   };
 
@@ -145,6 +151,12 @@ export const ServersTools: React.FC = () => {
           <button onClick={() => setBannerMessage(null)} className="text-cyan-400 hover:text-white">
             <X className="w-4 h-4" />
           </button>
+        </div>
+      )}
+
+      {loadError && (
+        <div role="alert" className="p-3 rounded-lg bg-amber-950/40 border border-amber-700 text-amber-200 text-xs">
+          Some live registry data is unavailable. {loadError} Set a valid operator or administrator key. The semantic registry may also be unconfigured.
         </div>
       )}
 
@@ -272,7 +284,7 @@ export const ServersTools: React.FC = () => {
                       <td className="py-3 px-4 text-center">
                         <button
                           onClick={() => handleToggleQuarantine(tool)}
-                          disabled={isUpdatingThis}
+                          disabled={isUpdatingThis || api.isDemoMode()}
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
                             tool.quarantined
                               ? "bg-rose-500/20 text-rose-300 border-rose-500/50 hover:bg-rose-500/30 shadow-md shadow-rose-950"
@@ -297,7 +309,7 @@ export const ServersTools: React.FC = () => {
                           {isMismatched && (
                             <button
                               onClick={() => handleApproveHash(tool)}
-                              disabled={isUpdatingThis}
+                              disabled={isUpdatingThis || api.isDemoMode()}
                               className="px-2.5 py-1 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 text-[11px] font-medium"
                               title="Accept and approve this updated schema hash"
                             >

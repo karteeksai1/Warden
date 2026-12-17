@@ -16,12 +16,20 @@ export const SecurityEvents: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [inspectEvent, setInspectEvent] = useState<SecurityEvent | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchEvents = async () => {
     setIsLoading(true);
-    const data = await api.getSecurityEvents();
-    setEvents(data);
-    setIsLoading(false);
+    try {
+      const data = await api.getSecurityEvents();
+      setEvents(data);
+      setLoadError(null);
+    } catch (error) {
+      setEvents([]);
+      setLoadError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -102,6 +110,7 @@ export const SecurityEvents: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {loadError && <div role="alert" className="p-4 rounded-lg bg-amber-950/40 border border-amber-700 text-amber-200 text-sm">Live security events are unavailable. {loadError}</div>}
       {/* Header & Controls */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
         <div>

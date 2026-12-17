@@ -209,14 +209,14 @@ export const ApprovalsQueue: React.FC = () => {
                     <div className="flex items-center gap-3">
                       <button
                         onClick={() => handleDecision(appr.id, "rejected")}
-                        disabled={isProcessing}
+                        disabled={isProcessing || api.isDemoMode()}
                         className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/40 hover:bg-rose-500/20 font-medium text-xs transition-colors disabled:opacity-50"
                       >
                         <X className="w-4 h-4" /> Reject
                       </button>
                       <button
                         onClick={() => handleDecision(appr.id, "approved")}
-                        disabled={isProcessing}
+                        disabled={isProcessing || api.isDemoMode()}
                         className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs shadow-lg shadow-emerald-600/30 transition-colors disabled:opacity-50"
                       >
                         <Check className="w-4 h-4" /> Approve & Execute
@@ -228,14 +228,14 @@ export const ApprovalsQueue: React.FC = () => {
                       <div className="flex flex-wrap justify-end gap-2">
                         <button
                           onClick={() => handleReconciliation(appr.id, "executed")}
-                          disabled={isProcessing}
+                          disabled={isProcessing || api.isDemoMode()}
                           className="px-3 py-2 rounded-lg bg-emerald-700/80 text-white border border-emerald-500/40 text-xs disabled:opacity-50"
                         >
                           Confirm executed
                         </button>
                         <button
                           onClick={() => handleReconciliation(appr.id, "not_executed")}
-                          disabled={isProcessing}
+                          disabled={isProcessing || api.isDemoMode()}
                           className="px-3 py-2 rounded-lg bg-rose-900/60 text-rose-200 border border-rose-500/40 text-xs disabled:opacity-50"
                         >
                           Confirm not executed

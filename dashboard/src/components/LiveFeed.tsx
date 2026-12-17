@@ -25,12 +25,20 @@ export const LiveFeed: React.FC = () => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [isLiveActive, setIsLiveActive] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchTraces = async () => {
     setIsLoading(true);
-    const data = await api.getTraces();
-    setTraces(data);
-    setIsLoading(false);
+    try {
+      setLoadError(null);
+      const data = await api.getTraces();
+      setTraces(data);
+    } catch (error) {
+      setTraces([]);
+      setLoadError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -163,7 +171,9 @@ export const LiveFeed: React.FC = () => {
         </div>
 
         <div className="divide-y divide-slate-800">
-          {filteredTraces.length === 0 ? (
+          {loadError ? (
+            <div role="alert" className="p-8 text-center text-rose-300 text-sm">Unable to load live traces. {loadError} Set a valid operator or administrator key.</div>
+          ) : filteredTraces.length === 0 ? (
             <div className="p-8 text-center text-slate-500 text-sm">
               No matching tool calls found for current filter.
             </div>
