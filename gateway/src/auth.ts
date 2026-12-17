@@ -97,6 +97,32 @@ export class AuthService {
     return localAgent;
   }
 
+  async rotateAgentKey(id: string, rawApiKey: string): Promise<AuthenticatedAgent | null> {
+    if (!this.dbClient) throw new Error("Persistent storage is required to rotate an agent key");
+    const apiKeyHash = hashApiKey(rawApiKey);
+    const [row] = await this.dbClient.update(agents).set({ apiKeyHash, active: true })
+      .where(eq(agents.id, id)).returning();
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      apiKeyHash: row.apiKeyHash,
+      role: row.role as AuthenticatedAgent["role"],
+      allowedTools: row.allowedTools as string[],
+      active: row.active
+    };
+  }
+
+  async revokeAgent(id: string): Promise<boolean> {
+    if (!this.dbClient) throw new Error("Persistent storage is required to revoke an agent");
+    const rows = await this.dbClient.update(agents).set({ active: false })
+      .where(eq(agents.id, id)).returning({ apiKeyHash: agents.apiKeyHash });
+    for (const [key, agent] of this.inMemoryAgents) {
+      if (agent.id === id || rows.some((row) => row.apiKeyHash === key)) this.inMemoryAgents.delete(key);
+    }
+    return rows.length > 0;
+  }
+
   async authenticate(rawApiKey?: string): Promise<AuthResult> {
     if (!rawApiKey || rawApiKey.trim().length === 0) {
       return { authenticated: false, error: "Missing API key in headers or query parameter" };
