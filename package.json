@@ -23,7 +23,8 @@
     "dev:dashboard": "npm run --workspace=@warden/dashboard dev",
     "dev:servers": "concurrently -n orders,refunds,kb,email -c blue,green,yellow,magenta \"npm run dev:orders\" \"npm run dev:refunds\" \"npm run dev:kb\" \"npm run dev:email\"",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "agent:create": "tsx gateway/src/register-agent.ts"
   },
   "devDependencies": {
     "@types/node": "^22.5.0",
