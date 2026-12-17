@@ -71,7 +71,7 @@ export const ApprovalsQueue: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <div className="flex bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs">
-            {(["pending", "approved", "rejected", "all"] as const).map((tab) => (
+            {(["pending", "executing", "approved", "rejected", "all"] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
