@@ -197,6 +197,8 @@ Agents connect to the gateway at `http://localhost:3000/sse` with the API key in
 
 The current bootstrap does not yet synchronize downstream tools into the Pinecone-backed registry. Registry routes therefore return `503` until that integration is enabled. Do not treat the tool approval flow as active in a default local run.
 
+Administrators can rotate a credential with `POST /agents/:id/rotate-key`; the response contains the new key once. Revoke a credential with `POST /agents/:id/revoke`. Database-backed authentication checks the active status on each request so revocation takes effect across gateway instances without waiting for a local cache to expire.
+
 ### Running Locally
 
 Run all services concurrently (Gateway, Downstream Servers, and Dashboard):
