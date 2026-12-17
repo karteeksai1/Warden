@@ -37,6 +37,9 @@ export function createGatewayApp(
   const authMiddleware = authService.createMiddleware();
   const operatorMiddleware = authService.createRoleMiddleware("operator", "admin");
   const telemetryService = telemetry ?? new TelemetryService();
+  app.locals.shutdownMcpSessions = async () => {
+    await Promise.allSettled(Array.from(activeTransports.values(), (transport) => transport.close()));
+  };
 
   app.get("/health", async (_req: Request, res: Response) => {
     const tools = downstreamManager.getAllTools();
