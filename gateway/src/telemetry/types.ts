@@ -37,6 +37,7 @@ export interface NewTraceInput {
 export interface ApprovalRecord {
   id: string;
   traceId?: string;
+  requesterAgentId?: string;
   toolName: string;
   arguments: Record<string, unknown>;
   argumentsHash: string;
@@ -50,6 +51,7 @@ export interface ApprovalRecord {
 export interface NewApprovalInput {
   id?: string;
   traceId?: string;
+  requesterAgentId?: string;
   toolName: string;
   arguments: Record<string, unknown>;
   argumentsHash?: string;

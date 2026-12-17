@@ -316,6 +316,7 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
     await this.db.insert(approvalsTable).values({
       id: approval.id,
       traceId: approval.traceId ?? "00000000-0000-0000-0000-000000000000",
+      requesterAgentId: approval.requesterAgentId,
       toolName: approval.toolName,
       arguments: approval.arguments,
       argumentsHash: approval.argumentsHash,
@@ -337,6 +338,7 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
     return {
       id: r.id,
       traceId: r.traceId,
+      requesterAgentId: r.requesterAgentId ?? undefined,
       toolName: r.toolName,
       arguments: r.arguments as Record<string, unknown>,
       argumentsHash: r.argumentsHash,
@@ -368,6 +370,7 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
     return rows.map((r) => ({
       id: r.id,
       traceId: r.traceId,
+      requesterAgentId: r.requesterAgentId ?? undefined,
       toolName: r.toolName,
       arguments: r.arguments as Record<string, unknown>,
       argumentsHash: r.argumentsHash,
@@ -406,6 +409,7 @@ export class DrizzleTelemetryDatabase implements TelemetryDatabase {
     return {
       id: r.id,
       traceId: r.traceId,
+      requesterAgentId: r.requesterAgentId ?? undefined,
       toolName: r.toolName,
       arguments: r.arguments as Record<string, unknown>,
       argumentsHash: r.argumentsHash,

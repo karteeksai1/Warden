@@ -132,6 +132,7 @@ export class TelemetryService {
     const approval: ApprovalRecord = {
       id,
       traceId: input.traceId,
+      requesterAgentId: input.requesterAgentId,
       toolName: input.toolName,
       arguments: input.arguments,
       argumentsHash,
