@@ -46,6 +46,7 @@ export interface ServerConnectionState {
 export class DownstreamManager {
   private readonly servers: Map<string, ServerConnectionState> = new Map();
   private readonly toolRegistry: Map<string, NamespacedTool> = new Map();
+  constructor(private readonly requestTimeoutMs = 10_000) {}
 
   registerServer(config: DownstreamServerConfig, existingClient?: Client): void {
     const client = existingClient ?? new Client({ name: `gateway-to-${config.name}`, version: "0.1.0" });
