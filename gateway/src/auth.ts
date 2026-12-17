@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { Request, Response, NextFunction } from "express";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { DatabaseClient, agents } from "@warden/shared";
 import { AuthenticatedAgent, AuthResult } from "./types.js";
 
@@ -65,7 +65,8 @@ export class AuthService {
         name,
         apiKeyHash: keyHash,
         role: access.role ?? "agent",
-        allowedTools: access.allowedTools ?? []
+        allowedTools: access.allowedTools ?? [],
+        active: true
       }).returning();
 
       if (!inserted) {
@@ -77,7 +78,8 @@ export class AuthService {
         name: inserted.name,
         apiKeyHash: inserted.apiKeyHash,
         role: inserted.role as AuthenticatedAgent["role"],
-        allowedTools: inserted.allowedTools as string[]
+        allowedTools: inserted.allowedTools as string[],
+        active: inserted.active
       };
       this.inMemoryAgents.set(keyHash, agentRecord);
       return agentRecord;
@@ -88,7 +90,8 @@ export class AuthService {
       name,
       apiKeyHash: keyHash,
       role: access.role ?? "agent",
-      allowedTools: access.allowedTools ?? []
+      allowedTools: access.allowedTools ?? [],
+      active: true
     };
     this.inMemoryAgents.set(keyHash, localAgent);
     return localAgent;
@@ -100,23 +103,26 @@ export class AuthService {
     }
 
     const keyHash = hashApiKey(rawApiKey.trim());
-    const memoryCached = this.inMemoryAgents.get(keyHash);
-    if (memoryCached) {
+    const memoryCached = this.dbClient ? undefined : this.inMemoryAgents.get(keyHash);
+    if (memoryCached && memoryCached.active !== false) {
       return { authenticated: true, agent: memoryCached };
     }
 
     if (this.dbClient) {
       try {
-        const found = await this.dbClient.select().from(agents).where(eq(agents.apiKeyHash, keyHash)).limit(1);
+        const found = await this.dbClient.select().from(agents).where(and(
+          eq(agents.apiKeyHash, keyHash),
+          eq(agents.active, true)
+        )).limit(1);
         if (found && found.length > 0 && found[0]) {
           const agentRecord: AuthenticatedAgent = {
             id: found[0].id,
             name: found[0].name,
             apiKeyHash: found[0].apiKeyHash,
             role: found[0].role as AuthenticatedAgent["role"],
-            allowedTools: found[0].allowedTools as string[]
+            allowedTools: found[0].allowedTools as string[],
+            active: found[0].active
           };
-          this.inMemoryAgents.set(keyHash, agentRecord);
           return { authenticated: true, agent: agentRecord };
         }
       } catch (error) {
