@@ -63,9 +63,18 @@ async function bootstrap() {
     new TelemetryService(dbClient)
   );
 
-  app.listen(env.PORT, () => {
+  const httpServer = app.listen(env.PORT, () => {
     process.stdout.write(`Warden MCP Gateway running on port ${env.PORT}\n`);
   });
+
+  const shutdown = (signal: string) => {
+    process.stdout.write(`Received ${signal}, shutting down gateway\n`);
+    httpServer.close(() => {
+      void downstreamManager.disconnectAll().finally(() => process.exit(0));
+    });
+  };
+  process.once("SIGINT", () => shutdown("SIGINT"));
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
 }
 
 if (process.env.NODE_ENV !== "test" && process.argv[1]?.endsWith("index.ts")) {
