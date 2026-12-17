@@ -270,9 +270,20 @@ export function createGatewayApp(
         res.status(409).json({ error: "Approval expired or was decided concurrently" });
         return;
       }
-      await downstreamManager.callTool(updated.toolName, updated.arguments);
+      const executing = await telemetryService.markExecuting(id);
+      if (!executing) {
+        res.status(409).json({ error: "Approval could not enter execution state" });
+        return;
+      }
+      try {
+        await downstreamManager.callTool(executing.toolName, executing.arguments);
+      } catch (error) {
+        process.stderr.write(`Approved call outcome requires reconciliation for ${id}: ${error instanceof Error ? error.name : "unknown error"}\n`);
+        res.status(502).json({ status: "executing", approval_id: id, error: "Execution outcome is uncertain and requires operator reconciliation" });
+        return;
+      }
       const executed = await telemetryService.markExecuted(id);
-      res.json(executed ?? updated);
+      res.json(executed ?? executing);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
     }
