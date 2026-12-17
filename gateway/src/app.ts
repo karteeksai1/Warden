@@ -16,6 +16,10 @@ function boundedQueryInteger(value: unknown, fallback: number, maximum: number):
   return Math.max(0, Math.min(parsed, maximum));
 }
 
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 export function createGatewayApp(
   authService: AuthService,
   downstreamManager: DownstreamManager,
@@ -132,6 +136,11 @@ export function createGatewayApp(
       const agentId = req.query.agentId ? String(req.query.agentId) : undefined;
       const toolName = req.query.toolName ? String(req.query.toolName) : undefined;
       const policyDecision = req.query.policyDecision as PolicyDecision | undefined;
+      if ((agentId && !isUuid(agentId)) || (policyDecision && !["allow", "deny", "require_approval"].includes(policyDecision)) ||
+          (toolName && toolName.length > 200)) {
+        res.status(400).json({ error: "Invalid trace filter" });
+        return;
+      }
 
       const traces = await telemetryService.listTraces({
         limit,
@@ -190,6 +199,11 @@ export function createGatewayApp(
     try {
       const status = req.query.status as ApprovalStatus | undefined;
       const toolName = req.query.toolName ? String(req.query.toolName) : undefined;
+      if ((status && !["pending", "approved", "rejected", "expired", "executing", "executed"].includes(status)) ||
+          (toolName && toolName.length > 200)) {
+        res.status(400).json({ error: "Invalid approval filter" });
+        return;
+      }
       const limit = boundedQueryInteger(req.query.limit, 50, 500);
       const offset = boundedQueryInteger(req.query.offset, 0, 100_000);
 
