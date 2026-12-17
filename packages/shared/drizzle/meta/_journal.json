@@ -8,6 +8,13 @@
       "when": 1790750247944,
       "tag": "0000_magical_moira_mactaggert",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797520000000,
+      "tag": "0001_agent_permissions",
+      "breakpoints": true
     }
   ]
 }
