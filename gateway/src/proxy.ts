@@ -33,9 +33,10 @@ export function createGatewayMcpServer(
   );
 
   if (router) {
-    router.setNotificationHandler(async () => {
+    const unsubscribe = router.subscribeNotificationHandler(async () => {
       await server.sendToolListChanged();
     });
+    server.onclose = unsubscribe;
   }
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
