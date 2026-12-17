@@ -247,6 +247,7 @@ export const ApprovalsQueue: React.FC = () => {
                       <div>Decided by: <span className="text-slate-200">{appr.decidedBy ?? "Admin"}</span></div>
                       <div>At: {appr.decidedAt ? new Date(appr.decidedAt).toLocaleString() : "N/A"}</div>
                       {appr.reconciledBy && <div>Reconciled by: <span className="text-slate-200">{appr.reconciledBy}</span></div>}
+                      {appr.reconciledAt && <div>Reconciled at: {new Date(appr.reconciledAt).toLocaleString()}</div>}
                     </div>
                   )}
                 </div>

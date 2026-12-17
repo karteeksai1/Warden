@@ -91,7 +91,7 @@ export function deriveSessionReplay(
         : "success";
       steps.push({
         stepNumber: steps.length + 1,
-        timestamp: (approval.decidedAt ?? approval.createdAt).toISOString(),
+        timestamp: (approval.reconciledAt ?? approval.decidedAt ?? approval.createdAt).toISOString(),
         title: `Approval ${approvalStatus}`,
         stage: "policy_check",
         details: `Approval state was recorded as ${approvalStatus}.`,

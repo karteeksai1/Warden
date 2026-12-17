@@ -56,4 +56,24 @@ describe("Trace-derived session replay", () => {
     expect(replay?.steps[1]?.stage).toBe("security_scan");
     expect(replay?.totalDurationMs).toBe(2_000);
   });
+
+  it("timestamps reconciled approval state at the reconciliation time", () => {
+    const approval: ApprovalRecord = {
+      id: "approval-1",
+      traceId: "trace-1",
+      toolName: "refunds.issue_refund",
+      arguments: {},
+      argumentsHash: "hash",
+      status: "execution_failed",
+      expiresAt: new Date("2026-12-19T00:00:00Z"),
+      createdAt: new Date("2026-12-18T00:00:01Z"),
+      decidedAt: new Date("2026-12-18T00:00:02Z"),
+      reconciledAt: new Date("2026-12-18T00:10:00Z")
+    };
+    const replay = deriveSessionReplay("session-1", [
+      trace("trace-1", "2026-12-18T00:00:00Z", "require_approval")
+    ], [approval]);
+
+    expect(replay?.steps[1]?.timestamp).toBe("2026-12-18T00:10:00.000Z");
+  });
 });
