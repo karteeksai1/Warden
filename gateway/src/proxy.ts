@@ -50,7 +50,9 @@ export function createGatewayMcpServer(
           inputSchema: tool.inputSchema
         }))
       ];
-      return { tools: exposedTools.filter((tool) => tool.name === SEARCH_TOOLS_NAME || agentCanAccessTool(sessionContext, tool.name)) };
+      return { tools: exposedTools.filter((tool) =>
+        tool.name === SEARCH_TOOLS_NAME || tool.name === CHECK_APPROVAL_DEFINITION.name || agentCanAccessTool(sessionContext, tool.name)
+      ) };
     }
 
     const tools = downstreamManager.getAllTools();
