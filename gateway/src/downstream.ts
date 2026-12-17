@@ -209,12 +209,15 @@ export class DownstreamManager {
     }
 
     try {
+      this.beforeToolCall(namespacedTool.serverName);
       const result = await serverState.client.callTool({
         name: namespacedTool.originalName,
         arguments: args
       }, undefined, { timeout: this.requestTimeoutMs });
+      this.recordToolCallSuccess(namespacedTool.serverName);
       return result as CallToolResult;
     } catch (error) {
+      this.recordToolCallFailure(namespacedTool.serverName);
       serverState.status = "unhealthy";
       throw error;
     }
