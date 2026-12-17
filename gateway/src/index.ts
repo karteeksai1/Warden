@@ -66,7 +66,8 @@ async function bootstrap() {
     downstreamManager,
     undefined,
     new SecurityScanner(dbClient),
-    telemetryService
+    telemetryService,
+    { maxMcpSessionsPerAgent: env.MAX_MCP_SESSIONS_PER_AGENT }
   );
 
   const httpServer = app.listen(env.PORT, () => {
