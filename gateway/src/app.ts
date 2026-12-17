@@ -26,6 +26,7 @@ export function createGatewayApp(
   app.use(express.json({ limit: "1mb", strict: true }));
   const activeTransports = new Map<string, SSEServerTransport>();
   const authMiddleware = authService.createMiddleware();
+  const operatorMiddleware = authService.createRoleMiddleware("operator", "admin");
   const telemetryService = telemetry ?? new TelemetryService();
 
   app.get("/health", async (_req: Request, res: Response) => {
@@ -79,7 +80,7 @@ export function createGatewayApp(
     await transport.handlePostMessage(req, res);
   });
 
-  app.get("/traces", authMiddleware, async (req: Request, res: Response) => {
+  app.get("/traces", operatorMiddleware, async (req: Request, res: Response) => {
     try {
       const limit = req.query.limit ? Number.parseInt(String(req.query.limit), 10) : undefined;
       const offset = req.query.offset ? Number.parseInt(String(req.query.offset), 10) : undefined;
@@ -102,7 +103,7 @@ export function createGatewayApp(
     }
   });
 
-  app.get("/traces/stream", authMiddleware, (req: Request, res: Response) => {
+  app.get("/traces/stream", operatorMiddleware, (req: Request, res: Response) => {
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
@@ -121,11 +122,11 @@ export function createGatewayApp(
     });
   });
 
-  app.get("/traces/sse", authMiddleware, (_req: Request, res: Response) => {
+  app.get("/traces/sse", operatorMiddleware, (_req: Request, res: Response) => {
     res.redirect("/traces/stream");
   });
 
-  app.get("/traces/:id", authMiddleware, async (req: Request, res: Response) => {
+  app.get("/traces/:id", operatorMiddleware, async (req: Request, res: Response) => {
     try {
       const id = String(req.params.id);
       const trace = await telemetryService.getTraceById(id);
@@ -139,7 +140,7 @@ export function createGatewayApp(
     }
   });
 
-  app.get("/approvals", authMiddleware, async (req: Request, res: Response) => {
+  app.get("/approvals", operatorMiddleware, async (req: Request, res: Response) => {
     try {
       const status = req.query.status as ApprovalStatus | undefined;
       const toolName = req.query.toolName ? String(req.query.toolName) : undefined;
@@ -158,7 +159,7 @@ export function createGatewayApp(
     }
   });
 
-  app.get("/approvals/:id", authMiddleware, async (req: Request, res: Response) => {
+  app.get("/approvals/:id", operatorMiddleware, async (req: Request, res: Response) => {
     try {
       const id = String(req.params.id);
       const approval = await telemetryService.getApprovalById(id);
@@ -172,7 +173,7 @@ export function createGatewayApp(
     }
   });
 
-  app.post("/approvals/:id/approve", authMiddleware, async (req: Request, res: Response) => {
+  app.post("/approvals/:id/approve", operatorMiddleware, async (req: Request, res: Response) => {
     try {
       const id = String(req.params.id);
       const decidedBy = req.body?.decided_by ?? req.body?.decidedBy ?? "admin";
@@ -187,7 +188,7 @@ export function createGatewayApp(
     }
   });
 
-  app.post("/approvals/:id/deny", authMiddleware, async (req: Request, res: Response) => {
+  app.post("/approvals/:id/deny", operatorMiddleware, async (req: Request, res: Response) => {
     try {
       const id = String(req.params.id);
       const decidedBy = req.body?.decided_by ?? req.body?.decidedBy ?? "admin";
@@ -202,7 +203,7 @@ export function createGatewayApp(
     }
   });
 
-  app.get("/servers", authMiddleware, async (_req: Request, res: Response) => {
+  app.get("/servers", operatorMiddleware, async (_req: Request, res: Response) => {
     try {
       const health = await downstreamManager.checkHealth();
       const allTools = downstreamManager.getAllTools();
@@ -232,7 +233,7 @@ export function createGatewayApp(
     }
   });
 
-  app.get("/analytics", authMiddleware, async (_req: Request, res: Response) => {
+  app.get("/analytics", operatorMiddleware, async (_req: Request, res: Response) => {
     try {
       const summary = await telemetryService.getAnalytics();
       res.json(summary);
