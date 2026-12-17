@@ -74,7 +74,11 @@ async function bootstrap() {
     undefined,
     new SecurityScanner(dbClient),
     telemetryService,
-    { maxMcpSessionsPerAgent: env.MAX_MCP_SESSIONS_PER_AGENT, policyEnforcer: redisPolicy }
+    {
+      maxMcpSessionsPerAgent: env.MAX_MCP_SESSIONS_PER_AGENT,
+      policyEnforcer: redisPolicy,
+      allowedDashboardOrigins: env.DASHBOARD_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean)
+    }
   );
 
   const httpServer = app.listen(env.PORT, () => {

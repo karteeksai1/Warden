@@ -28,7 +28,7 @@ export function createGatewayApp(
   router?: SemanticToolRouter,
   scanner?: SecurityScanner,
   telemetry?: TelemetryService,
-  options: { maxMcpSessionsPerAgent?: number; policyEnforcer?: RedisPolicyEnforcer } = {}
+  options: { maxMcpSessionsPerAgent?: number; policyEnforcer?: RedisPolicyEnforcer; allowedDashboardOrigins?: string[] } = {}
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -40,6 +40,24 @@ export function createGatewayApp(
     next();
   });
   app.use(express.json({ limit: "1mb", strict: true }));
+  const allowedDashboardOrigins = new Set(options.allowedDashboardOrigins ?? []);
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && allowedDashboardOrigins.has(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-API-Key");
+      if (req.method === "OPTIONS") {
+        res.status(204).end();
+        return;
+      }
+    } else if (req.method === "OPTIONS") {
+      res.status(403).end();
+      return;
+    }
+    next();
+  });
   const activeTransports = new Map<string, { transport: SSEServerTransport; agentId: string }>();
   const authMiddleware = authService.createMiddleware();
   const operatorMiddleware = authService.createRoleMiddleware("operator", "admin");

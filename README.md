@@ -207,6 +207,8 @@ The dashboard's approval queue requires an operator or administrator API key. En
 
 Dashboard sample records are disabled by default. To explicitly enable sample-only presentation for a demo, set `VITE_WARDEN_DEMO_MODE=true` in `dashboard/.env`. A visible banner marks demo mode, and approval or registry write actions remain disabled there.
 
+For a separately hosted dashboard, set `VITE_WARDEN_API_BASE_URL` in `dashboard/.env` to the gateway origin and set `DASHBOARD_ORIGINS` in the gateway environment to the exact dashboard origin, such as `https://dashboard.example.com`. Leave the API base URL unset when a same-origin reverse proxy is used. The gateway does not allow wildcard browser origins.
+
 The current bootstrap does not yet synchronize downstream tools into the Pinecone-backed registry. Registry routes therefore return `503` until that integration is enabled. Do not treat the tool approval flow as active in a default local run.
 
 Administrators can rotate a credential with `POST /agents/:id/rotate-key`; the response contains the new key once. Revoke a credential with `POST /agents/:id/revoke`. Database-backed authentication checks the active status on each request so revocation takes effect across gateway instances without waiting for a local cache to expire.

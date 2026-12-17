@@ -29,6 +29,13 @@ const localAnalytics: AnalyticsSummary = { ...MOCK_ANALYTICS };
 const localSessions: Record<string, SessionReplayData> = { ...MOCK_SESSION_REPLAYS };
 const OPERATOR_KEY_STORAGE_KEY = "warden.operatorApiKey";
 const DEMO_MODE = import.meta.env.VITE_WARDEN_DEMO_MODE === "true";
+const GATEWAY_API_BASE_URL = import.meta.env.VITE_WARDEN_API_BASE_URL?.replace(/\/$/, "");
+
+function gatewayUrl(input: RequestInfo | URL): RequestInfo | URL {
+  if (!GATEWAY_API_BASE_URL || typeof input !== "string") return input;
+  const path = input.replace(/^\/api(?=\/|$)/, "");
+  return new URL(path, GATEWAY_API_BASE_URL).toString();
+}
 
 function gatewayFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   let operatorKey: string | null = null;
@@ -39,7 +46,7 @@ function gatewayFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise
   }
   const headers = new Headers(init.headers);
   if (operatorKey) headers.set("x-api-key", operatorKey);
-  return fetch(input, { ...init, headers });
+  return fetch(gatewayUrl(input), { ...init, headers });
 }
 
 async function responseError(response: Response): Promise<Error> {
@@ -73,7 +80,7 @@ export const api = {
   // Check if live backend gateway is online
   async checkGatewayHealth(): Promise<{ online: boolean; version?: string; toolsCount?: number }> {
     try {
-      const res = await fetch("/health", { signal: AbortSignal.timeout(1500) });
+      const res = await fetch(gatewayUrl("/health"), { signal: AbortSignal.timeout(1500) });
       if (res.ok) {
         const data = await res.json();
         return { online: true, version: data.version, toolsCount: data.tools_count };

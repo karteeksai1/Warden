@@ -11,6 +11,15 @@ export const environmentSchema = z.object({
   MAX_MCP_SESSIONS_PER_AGENT: z.coerce.number().int().min(1).max(500).default(10),
   AGENT_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(30),
   DAILY_REFUND_CAP_USD: z.coerce.number().positive().max(1_000_000).default(1_000),
+  DASHBOARD_ORIGINS: z.string().default("").refine((value) => value.split(",").every((origin) => {
+    if (!origin.trim()) return true;
+    try {
+      const parsed = new URL(origin.trim());
+      return parsed.origin === origin.trim() && (parsed.protocol === "https:" || parsed.protocol === "http:");
+    } catch {
+      return false;
+    }
+  }), { message: "DASHBOARD_ORIGINS must be a comma-separated list of exact HTTP(S) origins" }),
   DOWNSTREAM_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
   DOWNSTREAM_CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(100).default(5),
   DOWNSTREAM_CIRCUIT_COOLDOWN_MS: z.coerce.number().int().min(100).max(600_000).default(30_000),

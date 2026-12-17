@@ -19,6 +19,7 @@ describe("Environment Schema Validation", () => {
     expect(result.REDIS_URL).toBe(validBaseConfig.REDIS_URL);
     expect(result.AGENT_REQUESTS_PER_MINUTE).toBe(30);
     expect(result.DAILY_REFUND_CAP_USD).toBe(1_000);
+    expect(result.DASHBOARD_ORIGINS).toBe("");
     expect(result.PINECONE_API_KEY).toBe(validBaseConfig.PINECONE_API_KEY);
     expect(result.PINECONE_INDEX_NAME).toBe(validBaseConfig.PINECONE_INDEX_NAME);
   });
@@ -139,6 +140,13 @@ describe("Environment Schema Validation", () => {
   it("should reject non-positive distributed policy limits", () => {
     expect(safeParseEnvironment({ ...validBaseConfig, AGENT_REQUESTS_PER_MINUTE: "0" }).success).toBe(false);
     expect(safeParseEnvironment({ ...validBaseConfig, DAILY_REFUND_CAP_USD: "-1" }).success).toBe(false);
+  });
+
+  it("should accept exact dashboard HTTP origins and reject paths or malformed origins", () => {
+    expect(parseEnvironment({ ...validBaseConfig, DASHBOARD_ORIGINS: "https://dashboard.example.com,http://localhost:5173" }).DASHBOARD_ORIGINS)
+      .toBe("https://dashboard.example.com,http://localhost:5173");
+    expect(safeParseEnvironment({ ...validBaseConfig, DASHBOARD_ORIGINS: "https://dashboard.example.com/app" }).success).toBe(false);
+    expect(safeParseEnvironment({ ...validBaseConfig, DASHBOARD_ORIGINS: "not-an-origin" }).success).toBe(false);
   });
 
   it("should reject when both NEON_DATABASE_URL and DATABASE_URL are missing", () => {
