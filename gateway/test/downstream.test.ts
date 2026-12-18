@@ -38,6 +38,7 @@ describe("Downstream tool registry refresh", () => {
 
     await expect(manager.refreshServerTools("catalog")).rejects.toThrow("metadata unavailable");
     expect(manager.getServers()[0]?.status).toBe("unhealthy");
+    expect(manager.getTool("catalog.read")).toBeUndefined();
     await expect(manager.callTool("catalog.read", {})).rejects.toThrow("is not healthy");
   });
 });

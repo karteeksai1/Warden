@@ -223,7 +223,9 @@ export class DownstreamManager {
   }
 
   getTool(namespacedName: string): NamespacedTool | undefined {
-    return this.toolRegistry.get(namespacedName);
+    const tool = this.toolRegistry.get(namespacedName);
+    if (!tool || this.servers.get(tool.serverName)?.status !== "healthy") return undefined;
+    return tool;
   }
 
   async callTool(namespacedName: string, args: Record<string, unknown>): Promise<CallToolResult> {
