@@ -35,6 +35,7 @@ export const tools = pgTable("tools", {
   description: text("description").notNull(),
   inputSchema: jsonb("input_schema").notNull(),
   schemaHash: text("schema_hash").notNull(),
+  indexedSchemaHash: text("indexed_schema_hash"),
   approvedHash: text("approved_hash"),
   quarantined: boolean("quarantined").default(false).notNull(),
   isCore: boolean("is_core").default(false).notNull(),

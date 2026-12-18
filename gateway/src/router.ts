@@ -6,6 +6,7 @@ import { computeSchemaHash } from "./downstream.js";
 
 export interface PineconeIndexOperations {
   upsertRecords(options: { records: Array<Record<string, unknown>> }): Promise<void>;
+  describeIndexStats?(): Promise<unknown>;
   searchRecords(options: { query: { topK: number; inputs?: { text: string } } }): Promise<{
     result?: {
       hits?: Array<{ _id: string; _score?: number; fields?: Record<string, unknown> }>;
@@ -44,6 +45,7 @@ export interface ToolRecord {
   description: string;
   inputSchema: Record<string, unknown>;
   schemaHash: string;
+  indexedSchemaHash?: string | null;
   approvedHash: string | null;
   quarantined: boolean;
   isCore: boolean;
@@ -201,6 +203,7 @@ export class DrizzleRouterDatabase implements RouterDatabase {
           description: tool.description,
           inputSchema: tool.inputSchema,
           schemaHash: tool.schemaHash,
+          indexedSchemaHash: tool.indexedSchemaHash ?? null,
           approvedHash: tool.approvedHash,
           quarantined: tool.quarantined,
           isCore: tool.isCore,
@@ -224,6 +227,7 @@ export class DrizzleRouterDatabase implements RouterDatabase {
         description: tool.description,
         inputSchema: tool.inputSchema,
         schemaHash: tool.schemaHash,
+        indexedSchemaHash: tool.indexedSchemaHash ?? null,
         approvedHash: tool.approvedHash,
         quarantined: tool.quarantined,
         isCore: tool.isCore
@@ -245,6 +249,7 @@ export class DrizzleRouterDatabase implements RouterDatabase {
       description: row.description,
       inputSchema: row.inputSchema as Record<string, unknown>,
       schemaHash: row.schemaHash,
+      indexedSchemaHash: row.indexedSchemaHash,
       approvedHash: row.approvedHash,
       quarantined: row.quarantined,
       isCore: row.isCore,
@@ -401,6 +406,7 @@ export class SemanticToolRouter {
 
   async registerTool(input: ToolRegistrationInput): Promise<ToolRecord> {
     const id = input.id ?? crypto.randomUUID();
+    const existing = await this.database.findToolById(id);
     const argumentNames = extractArgumentNames(input.inputSchema);
     const schemaHash = computeCanonicalSchemaHash({
       name: input.name,
@@ -420,6 +426,7 @@ export class SemanticToolRouter {
       description: input.description,
       inputSchema: input.inputSchema,
       schemaHash,
+      indexedSchemaHash: existing?.indexedSchemaHash ?? null,
       approvedHash,
       quarantined: input.quarantined ?? false,
       isCore: input.isCore ?? false
@@ -429,22 +436,22 @@ export class SemanticToolRouter {
 
     const embeddingText = buildToolEmbeddingText(saved.name, saved.description, argumentNames);
 
-    if (input.index !== false) await withExponentialBackoff(
-      () =>
-        this.pineconeIndex.upsertRecords({
-          records: [
-            {
-              _id: saved.id,
-              text: embeddingText,
-              name: saved.name,
-              description: saved.description,
-              argument_names: argumentNames,
-              server_id: saved.serverId
-            }
-          ]
+    if (input.index !== false) {
+      await withExponentialBackoff(
+        () => this.pineconeIndex.upsertRecords({
+          records: [{
+            _id: saved.id,
+            text: embeddingText,
+            name: saved.name,
+            description: saved.description,
+            argument_names: argumentNames,
+            server_id: saved.serverId
+          }]
         }),
-      this.backoffOptions
-    );
+        this.backoffOptions
+      );
+      return this.database.saveTool({ ...saved, indexedSchemaHash: saved.schemaHash });
+    }
 
     return saved;
   }
@@ -468,7 +475,7 @@ export class SemanticToolRouter {
         inputSchema: input.inputSchema
       });
       const schemaChanged = Boolean(existing && existing.schemaHash !== schemaHash);
-      const needsIndex = !existing || schemaChanged || existing.serverId !== input.serverId;
+      const needsIndex = !existing || existing.indexedSchemaHash !== schemaHash || existing.serverId !== input.serverId;
       const tool = await this.database.saveTool({
         id: existing?.id ?? input.id ?? crypto.randomUUID(),
         serverId: input.serverId,
@@ -476,6 +483,7 @@ export class SemanticToolRouter {
         description: input.description,
         inputSchema: input.inputSchema,
         schemaHash,
+        indexedSchemaHash: existing?.indexedSchemaHash ?? null,
         approvedHash: existing?.approvedHash ?? null,
         quarantined: !descriptionSafe || Boolean(existing?.quarantined) || schemaChanged,
         isCore: existing?.isCore ?? false
@@ -495,9 +503,20 @@ export class SemanticToolRouter {
       argument_names: argumentNames,
       server_id: tool.serverId
     }));
+    const synchronizedById = new Map(synchronized.map((entry) => [entry.tool.id, entry]));
     for (let offset = 0; offset < records.length; offset += 100) {
       const batch = records.slice(offset, offset + 100);
       await withExponentialBackoff(() => this.pineconeIndex.upsertRecords({ records: batch }), this.backoffOptions);
+      const indexedIds = new Set(batch.map((record) => String(record._id)));
+      for (const { tool } of synchronized) {
+        if (!indexedIds.has(tool.id)) continue;
+        const indexedTool = await this.database.saveTool({ ...tool, indexedSchemaHash: tool.schemaHash });
+        const entry = synchronizedById.get(tool.id);
+        if (entry) entry.tool = indexedTool;
+        if (this.activeDiscoveredTools.has(indexedTool.name)) {
+          this.activeDiscoveredTools.set(indexedTool.name, indexedTool);
+        }
+      }
     }
     return synchronized.map(({ tool }) => tool);
   }
@@ -592,6 +611,16 @@ export class SemanticToolRouter {
   async listRegisteredTools(): Promise<ToolRecord[]> {
     if (!this.database.findAllTools) throw new Error("Tool listing is not supported by this registry");
     return this.database.findAllTools();
+  }
+
+  async checkHealth(): Promise<boolean> {
+    if (!this.pineconeIndex.describeIndexStats) return true;
+    try {
+      await this.pineconeIndex.describeIndexStats();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async approveTool(id: string, isCore?: boolean): Promise<ToolRecord | null> {

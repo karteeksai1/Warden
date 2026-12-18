@@ -46,6 +46,22 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
     expect(textWithoutArgs).toBe("kb.help: General help article. Arguments: none");
   });
 
+  it("reports Pinecone dependency health from the active index", async () => {
+    const healthyRouter = new SemanticToolRouter({
+      upsertRecords: vi.fn(),
+      searchRecords: vi.fn(),
+      describeIndexStats: vi.fn().mockResolvedValue({ totalRecordCount: 0 })
+    }, new InMemoryRouterDatabase());
+    expect(await healthyRouter.checkHealth()).toBe(true);
+
+    const unavailableRouter = new SemanticToolRouter({
+      upsertRecords: vi.fn(),
+      searchRecords: vi.fn(),
+      describeIndexStats: vi.fn().mockRejectedValue(new Error("Pinecone unavailable"))
+    }, new InMemoryRouterDatabase());
+    expect(await unavailableRouter.checkHealth()).toBe(false);
+  });
+
   it("should verify exact Pinecone integrated index creation parameters for llama-text-embed-v2", async () => {
     const mockCreateIndexForModel = vi.fn().mockResolvedValue({ name: "warden-tools" });
     const mockPineconeClient: PineconeClientLike = {
@@ -161,6 +177,7 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
     expect(registered.id).toBe("tool-uuid-1");
     expect(registered.name).toBe("orders.get_order");
     expect(registered.approvedHash).toBe(registered.schemaHash);
+    expect(registered.indexedSchemaHash).toBe(registered.schemaHash);
     expect(mockUpsert).toHaveBeenCalledTimes(1);
     expect(mockUpsert).toHaveBeenCalledWith({
       records: [
@@ -227,6 +244,28 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
     expect(tool.quarantined).toBe(true);
     expect(tool.approvedHash).toBeNull();
     expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
+  it("retries a tool embedding when Pinecone failed before the index watermark was saved", async () => {
+    const mockUpsert = vi.fn()
+      .mockRejectedValueOnce(new Error("temporary write failure"))
+      .mockResolvedValueOnce(undefined);
+    const database = new InMemoryRouterDatabase();
+    const router = new SemanticToolRouter({ upsertRecords: mockUpsert, searchRecords: vi.fn() }, database);
+    const input = {
+      serverId: "server-uuid-1",
+      name: "orders.retry_me",
+      description: "Retrieve a record",
+      inputSchema: { type: "object" }
+    };
+
+    await expect(router.synchronizeDownstreamTool(input)).rejects.toThrow("temporary write failure");
+    const pendingIndex = await database.findToolByName(input.name);
+    expect(pendingIndex?.indexedSchemaHash).toBeNull();
+
+    const indexed = await router.synchronizeDownstreamTool(input);
+    expect(indexed.indexedSchemaHash).toBe(indexed.schemaHash);
+    expect(mockUpsert).toHaveBeenCalledTimes(2);
   });
 
   it("should drop quarantined tools even when Pinecone returns them in search hits", async () => {
@@ -409,7 +448,10 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
       upsertRecords: vi.fn().mockResolvedValue(undefined),
       searchRecords: vi.fn().mockResolvedValue({
         result: {
-          hits: [{ _id: "tool-orders-get", _score: 0.89 }]
+          hits: [
+            { _id: "tool-orders-get", _score: 0.89 },
+            { _id: "tool-offline", _score: 0.80 }
+          ]
         }
       })
     };
@@ -436,6 +478,15 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
       isCore: false,
       autoApprove: true
     });
+    await router.registerTool({
+      id: "tool-offline",
+      serverId: "orders",
+      name: "orders.list_orders",
+      description: "List customer orders",
+      inputSchema: { type: "object" },
+      isCore: true,
+      autoApprove: true
+    });
 
     const downstreamManager = {
       getTool: (name: string) => name === registeredDownstreamTool.name
@@ -460,6 +511,7 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
     expect(initialNames).toContain(SEARCH_TOOLS_NAME);
     expect(initialNames).toContain("gateway.check_approval");
     expect(initialNames).not.toContain("orders.get_order");
+    expect(initialNames).not.toContain("orders.list_orders");
 
     const callResult = await client.callTool({
       name: SEARCH_TOOLS_NAME,
@@ -473,6 +525,7 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
     const responsePayload = JSON.parse(contentList[0]?.text ?? "{}");
     expect(responsePayload.query).toBe("find my order status");
     expect(responsePayload.discovered_tools[0].name).toBe("orders.get_order");
+    expect(responsePayload.discovered_tools.map((tool: { name: string }) => tool.name)).not.toContain("orders.list_orders");
 
     const refreshedTools = await client.listTools();
     const refreshedNames = refreshedTools.tools.map((t) => t.name);

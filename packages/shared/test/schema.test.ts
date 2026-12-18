@@ -37,6 +37,7 @@ describe("Database Schema Definitions", () => {
     expect(tools.description).toBeDefined();
     expect(tools.inputSchema).toBeDefined();
     expect(tools.schemaHash).toBeDefined();
+    expect(tools.indexedSchemaHash).toBeDefined();
     expect(tools.approvedHash).toBeDefined();
     expect(tools.quarantined).toBeDefined();
     expect(tools.isCore).toBeDefined();

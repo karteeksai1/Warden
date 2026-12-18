@@ -1,0 +1,1 @@
+ALTER TABLE "tools" ADD COLUMN "indexed_schema_hash" text;

@@ -64,6 +64,13 @@
       "when": 1797569160068,
       "tag": "0008_audit_events",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797576677441,
+      "tag": "0009_giant_vertigo",
+      "breakpoints": true
     }
   ]
 }
