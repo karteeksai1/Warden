@@ -5,6 +5,7 @@ import {
   tools,
   traces,
   approvals,
+  auditEvents,
   serverTransportEnum,
   serverStatusEnum,
   policyDecisionEnum,
@@ -70,6 +71,17 @@ describe("Database Schema Definitions", () => {
     expect(approvals.decidedAt).toBeDefined();
     expect(approvals.expiresAt).toBeDefined();
     expect(approvals.createdAt).toBeDefined();
+  });
+
+  it("should define administrative audit event fields", () => {
+    expect(auditEvents.actorAgentId).toBeDefined();
+    expect(auditEvents.actorName).toBeDefined();
+    expect(auditEvents.action).toBeDefined();
+    expect(auditEvents.targetType).toBeDefined();
+    expect(auditEvents.targetId).toBeDefined();
+    expect(auditEvents.details).toBeDefined();
+    expect(auditEvents.requestId).toBeDefined();
+    expect(auditEvents.createdAt).toBeDefined();
   });
 
   it("should define valid enum values", () => {

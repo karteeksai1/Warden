@@ -84,6 +84,22 @@ export const approvals = pgTable("approvals", {
   approvalsStatusIndex: index("approvals_status_idx").on(table.status)
 }));
 
+export const auditEvents = pgTable("audit_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  actorAgentId: uuid("actor_agent_id").references(() => agents.id, { onDelete: "set null" }),
+  actorName: text("actor_name").notNull(),
+  action: text("action").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: text("target_id"),
+  details: jsonb("details").$type<Record<string, unknown>>().default({}).notNull(),
+  requestId: text("request_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => ({
+  auditEventsActorIndex: index("audit_events_actor_idx").on(table.actorAgentId),
+  auditEventsActionIndex: index("audit_events_action_idx").on(table.action),
+  auditEventsCreatedAtIndex: index("audit_events_created_at_idx").on(table.createdAt)
+}));
+
 export type Agent = typeof agents.$inferSelect;
 export type NewAgent = typeof agents.$inferInsert;
 export type Server = typeof servers.$inferSelect;
@@ -94,3 +110,5 @@ export type Trace = typeof traces.$inferSelect;
 export type NewTrace = typeof traces.$inferInsert;
 export type Approval = typeof approvals.$inferSelect;
 export type NewApproval = typeof approvals.$inferInsert;
+export type AuditEvent = typeof auditEvents.$inferSelect;
+export type NewAuditEvent = typeof auditEvents.$inferInsert;
