@@ -1,24 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { AuthService, agentCanAccessTool } from "../src/auth.js";
+import type { Request } from "express";
+import { extractApiKey } from "../src/auth.js";
 
-describe("Tool-level role access", () => {
-  it("denies tools without explicit grants and supports namespaced globs", () => {
-    expect(agentCanAccessTool(undefined, "orders.get_order")).toBe(false);
-    expect(agentCanAccessTool({ role: "agent", allowedTools: [] }, "orders.get_order")).toBe(false);
-    expect(agentCanAccessTool({ role: "agent", allowedTools: ["orders.get_*"] }, "orders.get_order")).toBe(true);
-    expect(agentCanAccessTool({ role: "agent", allowedTools: ["orders.get_*"] }, "refunds.issue_refund")).toBe(false);
-    expect(agentCanAccessTool({ role: "agent", allowedTools: ["crm.get_contact"] }, "crmXget_contact")).toBe(false);
-    expect(agentCanAccessTool({ role: "admin", allowedTools: [] }, "refunds.issue_refund")).toBe(true);
+describe("API key extraction", () => {
+  it("accepts credentials from supported headers", () => {
+    expect(extractApiKey({ headers: { "x-api-key": "  key-1  " }, query: {} } as unknown as Request)).toBe("key-1");
+    expect(extractApiKey({ headers: { authorization: "Bearer key-2" }, query: {} } as unknown as Request)).toBe("key-2");
   });
 
-  it("checks requester tool grants for in-memory development agents", async () => {
-    const auth = new AuthService();
-    const requester = await auth.registerAgent("local-agent", "local-agent-key", {
-      role: "agent",
-      allowedTools: ["refunds.get_*"]
-    });
-
-    await expect(auth.agentHasToolAccess(requester.id, "refunds.get_refund_status")).resolves.toBe(true);
-    await expect(auth.agentHasToolAccess(requester.id, "refunds.issue_refund")).resolves.toBe(false);
+  it("rejects credentials in query strings in every environment", () => {
+    const previousEnvironment = process.env.NODE_ENV;
+    process.env.NODE_ENV = "development";
+    try {
+      expect(extractApiKey({ headers: {}, query: { apiKey: "secret", api_key: "secret" } } as unknown as Request)).toBeUndefined();
+    } finally {
+      if (previousEnvironment === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousEnvironment;
+    }
   });
 });

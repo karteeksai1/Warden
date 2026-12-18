@@ -33,11 +33,6 @@ export function extractApiKey(req: Request): string | undefined {
     }
   }
 
-  const queryKey = req.query.apiKey || req.query.api_key;
-  if (process.env.NODE_ENV !== "production" && typeof queryKey === "string" && queryKey.trim().length > 0) {
-    return queryKey.trim();
-  }
-
   return undefined;
 }
 
@@ -182,7 +177,7 @@ export class AuthService {
 
   async authenticate(rawApiKey?: string): Promise<AuthResult> {
     if (!rawApiKey || rawApiKey.trim().length === 0) {
-      return { authenticated: false, error: "Missing API key in headers or query parameter" };
+      return { authenticated: false, error: "Missing API key in x-api-key or Authorization header" };
     }
 
     const keyHash = hashApiKey(rawApiKey.trim());
