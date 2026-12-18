@@ -272,6 +272,14 @@ export class InMemoryRouterDatabase implements RouterDatabase {
     return results;
   }
 
+  async findToolByName(name: string): Promise<ToolRecord | null> {
+    return Array.from(this.store.values()).find((tool) => tool.name === name) ?? null;
+  }
+
+  async findAllTools(): Promise<ToolRecord[]> {
+    return Array.from(this.store.values());
+  }
+
   async findCoreTools(): Promise<ToolRecord[]> {
     const coreList: ToolRecord[] = [];
     for (const item of this.store.values()) {
@@ -439,6 +447,26 @@ export class SemanticToolRouter {
     );
 
     return saved;
+  }
+
+  async synchronizeDownstreamTool(input: Omit<ToolRegistrationInput, "approvedHash" | "autoApprove" | "isCore" | "index">, descriptionSafe = true): Promise<ToolRecord> {
+    if (!this.database.findToolByName) throw new Error("Tool name lookup is not supported by this registry");
+    const existing = await this.database.findToolByName(input.name);
+    const nextSchemaHash = computeCanonicalSchemaHash({
+      name: input.name,
+      description: input.description,
+      inputSchema: input.inputSchema
+    });
+    const schemaChanged = Boolean(existing && existing.schemaHash !== nextSchemaHash);
+
+    return this.registerTool({
+      ...input,
+      id: existing?.id ?? input.id,
+      approvedHash: existing?.approvedHash ?? null,
+      quarantined: !descriptionSafe || Boolean(existing?.quarantined) || schemaChanged,
+      isCore: existing?.isCore ?? false,
+      index: descriptionSafe
+    });
   }
 
   async searchTools(query: string, topK: number = 5): Promise<ToolSearchResult> {
