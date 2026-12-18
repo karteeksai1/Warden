@@ -11,6 +11,7 @@ import { computeArgumentsHash } from "./telemetry/database.js";
 import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
 import { deriveSecurityEvents } from "./telemetry/security-events.js";
 import { deriveSessionReplay } from "./telemetry/session-replay.js";
+import { AuditLog } from "./audit.js";
 
 function boundedQueryInteger(value: unknown, fallback: number, maximum: number): number {
   if (value === undefined) return fallback;
@@ -29,7 +30,7 @@ export function createGatewayApp(
   router?: SemanticToolRouter,
   scanner?: SecurityScanner,
   telemetry?: TelemetryService,
-  options: { maxMcpSessionsPerAgent?: number; policyEnforcer?: RedisPolicyEnforcer; allowedDashboardOrigins?: string[] } = {}
+  options: { maxMcpSessionsPerAgent?: number; policyEnforcer?: RedisPolicyEnforcer; allowedDashboardOrigins?: string[]; auditLog?: AuditLog } = {}
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -63,6 +64,27 @@ export function createGatewayApp(
   const authMiddleware = authService.createMiddleware();
   const operatorMiddleware = authService.createRoleMiddleware("operator", "admin");
   const telemetryService = telemetry ?? new TelemetryService();
+  const auditLog = options.auditLog ?? new AuditLog();
+  const recordAdminAction = async (req: Request, res: Response, action: string, targetType: string, targetId: string, details: Record<string, unknown> = {}) => {
+    const actor = (req as Request & { agent?: { id: string; name: string } }).agent;
+    if (!actor) throw new Error("Authenticated actor is required for audit events");
+    const requestId = req.header("x-request-id")?.trim();
+    try {
+      await auditLog.record({
+        actorAgentId: actor.id,
+        actorName: actor.name,
+        action,
+        targetType,
+        targetId,
+        details,
+        requestId: requestId && requestId.length <= 128 ? requestId : undefined
+      });
+      res.setHeader("X-Warden-Audit-Status", "recorded");
+    } catch (error) {
+      res.setHeader("X-Warden-Audit-Status", "unavailable");
+      process.stderr.write(`Failed to record administrative audit event action=${action} target=${targetType}:${targetId} error=${error instanceof Error ? error.name : "unknown"}\n`);
+    }
+  };
   app.locals.shutdownMcpSessions = async () => {
     await Promise.allSettled(Array.from(activeTransports.values(), (session) => session.transport.close()));
   };
@@ -93,6 +115,21 @@ export function createGatewayApp(
       policy_store: policyStoreReady ? "healthy" : "unhealthy",
       downstream: downstreamReady ? "healthy" : "degraded"
     });
+  });
+
+  app.get("/audit-events", authService.createRoleMiddleware("admin"), async (req: Request, res: Response) => {
+    const action = req.query.action === undefined ? undefined : String(req.query.action);
+    if (action && action.length > 100) {
+      res.status(400).json({ error: "Invalid audit action filter" });
+      return;
+    }
+    try {
+      const limit = boundedQueryInteger(req.query.limit, 50, 500);
+      const offset = boundedQueryInteger(req.query.offset, 0, 100_000);
+      res.json({ events: await auditLog.list({ action, limit, offset }) });
+    } catch {
+      res.status(500).json({ error: "Audit log unavailable" });
+    }
   });
 
   app.get("/sse", authMiddleware, async (req: Request, res: Response) => {
@@ -342,14 +379,17 @@ export function createGatewayApp(
         res.status(409).json({ error: "Approval could not enter execution state" });
         return;
       }
+      await recordAdminAction(req, res, "approval.approved", "approval", id, { toolName: executing.toolName });
       try {
         await downstreamManager.callTool(executing.toolName, executing.arguments);
       } catch (error) {
         process.stderr.write(`Approved call outcome requires reconciliation for ${id}: ${error instanceof Error ? error.name : "unknown error"}\n`);
+        await recordAdminAction(req, res, "approval.execution_uncertain", "approval", id, { toolName: executing.toolName });
         res.status(502).json({ status: "executing", approval_id: id, error: "Execution outcome is uncertain and requires operator reconciliation" });
         return;
       }
       const executed = await telemetryService.markExecuted(id);
+      await recordAdminAction(req, res, "approval.executed", "approval", id, { toolName: executing.toolName });
       res.json(executed ?? executing);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
@@ -366,6 +406,7 @@ export function createGatewayApp(
         res.status(404).json({ error: `Approval not found: ${id}` });
         return;
       }
+      await recordAdminAction(req, res, "approval.denied", "approval", id);
       res.json(updated);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
@@ -386,6 +427,7 @@ export function createGatewayApp(
         res.status(current ? 409 : 404).json({ error: current ? `Approval must be executing to reconcile, current status is ${current.status}` : "Approval not found" });
         return;
       }
+      await recordAdminAction(req, res, "approval.reconciled", "approval", String(req.params.id), { outcome });
       res.json(updated);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
@@ -430,6 +472,7 @@ export function createGatewayApp(
         res.status(404).json({ error: "Agent not found" });
         return;
       }
+      await recordAdminAction(req, res, "agent.key_rotated", "agent", agent.id);
       res.json({ id: agent.id, name: agent.name, apiKey });
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
@@ -451,6 +494,7 @@ export function createGatewayApp(
         res.status(404).json({ error: "Agent not found" });
         return;
       }
+      await recordAdminAction(req, res, "agent.access_changed", "agent", agent.id, { role: agent.role, allowedTools: agent.allowedTools });
       res.json({ id: agent.id, name: agent.name, role: agent.role, allowedTools: agent.allowedTools });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -465,6 +509,7 @@ export function createGatewayApp(
         res.status(404).json({ error: "Agent not found" });
         return;
       }
+      await recordAdminAction(req, res, "agent.revoked", "agent", String(req.params.id));
       res.status(204).end();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -495,6 +540,7 @@ export function createGatewayApp(
         res.status(404).json({ error: "Tool not found" });
         return;
       }
+      await recordAdminAction(req, res, "tool.approved", "tool", tool.id, { name: tool.name, isCore: tool.isCore });
       res.json(tool);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
@@ -512,6 +558,7 @@ export function createGatewayApp(
         res.status(404).json({ error: "Tool not found" });
         return;
       }
+      await recordAdminAction(req, res, "tool.quarantined", "tool", tool.id, { name: tool.name });
       res.json(tool);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) });

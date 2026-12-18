@@ -66,6 +66,7 @@ Warden is an enterprise-grade reverse proxy, security gateway, and governance la
 * **Asynchronous Spans:** Telemetry traces are dispatched asynchronously so logging never degrades proxy latency.
 * **Trace Analytics:** Records per-call latency, token usage estimates, policy decisions (`allow`, `deny`, `require_approval`), and scanner verdicts.
 * **Real-Time Streaming:** Server-Sent Events stream (`GET /traces/stream`) pushes live tool execution events to dashboards and monitoring tools.
+* **Administrative Audit Trail:** Persists actor, action, target, request ID, and redacted metadata for approvals, key rotation, access changes, revocation, and registry decisions. API keys and tool arguments are excluded.
 
 ---
 
@@ -129,6 +130,7 @@ Warden is an enterprise-grade reverse proxy, security gateway, and governance la
 * `GET /analytics` — Aggregate call counts, latency percentiles, token estimates, and policy decisions.
 * `GET /traces/stream` — SSE stream of real-time tool traces.
 * `GET /security-events` — Derive injection, schema-integrity, and redaction events from stored scanner verdicts. Responses include event metadata and matched pattern names, not tool arguments.
+* `GET /audit-events` — Admin-only, paginated administrative audit history. Supports an `action` filter.
 * `GET /sessions` and `GET /sessions/:sessionId` — List sessions represented by stored traces and derive a replay from redacted telemetry and related approval states. Raw prompts are not retained or reconstructed.
 
 ### Downstream Server Registry

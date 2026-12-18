@@ -27,4 +27,4 @@ export async function closeDatabaseClient(database: DatabaseClient): Promise<voi
   await pool.end();
 }
 export * from "./schema.js";
-export { eq, and, or, inArray } from "drizzle-orm";
+export { eq, and, or, inArray, desc } from "drizzle-orm";

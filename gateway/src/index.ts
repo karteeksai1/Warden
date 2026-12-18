@@ -6,6 +6,7 @@ import { createGatewayApp } from "./app.js";
 import { SecurityScanner } from "./scanner.js";
 import { TelemetryService } from "./telemetry/index.js";
 import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
+import { AuditLog } from "./audit.js";
 
 dotenv.config();
 
@@ -18,6 +19,7 @@ export * from "./router.js";
 export * from "./scanner.js";
 export * from "./telemetry/index.js";
 export * from "./policy/redis-policy.js";
+export * from "./audit.js";
 export * from "./telemetry/security-events.js";
 export * from "./telemetry/session-replay.js";
 
@@ -69,6 +71,7 @@ async function bootstrap() {
   }));
 
   const telemetryService = new TelemetryService(dbClient);
+  const auditLog = new AuditLog(dbClient);
   const app = createGatewayApp(
     authService,
     downstreamManager,
@@ -78,7 +81,8 @@ async function bootstrap() {
     {
       maxMcpSessionsPerAgent: env.MAX_MCP_SESSIONS_PER_AGENT,
       policyEnforcer: redisPolicy,
-      allowedDashboardOrigins: env.DASHBOARD_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean)
+      allowedDashboardOrigins: env.DASHBOARD_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean),
+      auditLog
     }
   );
 
