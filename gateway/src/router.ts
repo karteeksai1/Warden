@@ -450,23 +450,51 @@ export class SemanticToolRouter {
   }
 
   async synchronizeDownstreamTool(input: Omit<ToolRegistrationInput, "approvedHash" | "autoApprove" | "isCore" | "index">, descriptionSafe = true): Promise<ToolRecord> {
-    if (!this.database.findToolByName) throw new Error("Tool name lookup is not supported by this registry");
-    const existing = await this.database.findToolByName(input.name);
-    const nextSchemaHash = computeCanonicalSchemaHash({
-      name: input.name,
-      description: input.description,
-      inputSchema: input.inputSchema
-    });
-    const schemaChanged = Boolean(existing && existing.schemaHash !== nextSchemaHash);
+    const [tool] = await this.synchronizeDownstreamTools([{ input, descriptionSafe }]);
+    if (!tool) throw new Error(`Failed to synchronize tool ${input.name}`);
+    return tool;
+  }
 
-    return this.registerTool({
-      ...input,
-      id: existing?.id ?? input.id,
-      approvedHash: existing?.approvedHash ?? null,
-      quarantined: !descriptionSafe || Boolean(existing?.quarantined) || schemaChanged,
-      isCore: existing?.isCore ?? false,
-      index: descriptionSafe
-    });
+  async synchronizeDownstreamTools(
+    entries: Array<{ input: Omit<ToolRegistrationInput, "approvedHash" | "autoApprove" | "isCore" | "index">; descriptionSafe?: boolean }>
+  ): Promise<ToolRecord[]> {
+    if (!this.database.findToolByName) throw new Error("Tool name lookup is not supported by this registry");
+    const synchronized: Array<{ tool: ToolRecord; argumentNames: string[]; descriptionSafe: boolean }> = [];
+    for (const { input, descriptionSafe = true } of entries) {
+      const existing = await this.database.findToolByName(input.name);
+      const schemaHash = computeCanonicalSchemaHash({
+        name: input.name,
+        description: input.description,
+        inputSchema: input.inputSchema
+      });
+      const schemaChanged = Boolean(existing && existing.schemaHash !== schemaHash);
+      const tool = await this.database.saveTool({
+        id: existing?.id ?? input.id ?? crypto.randomUUID(),
+        serverId: input.serverId,
+        name: input.name,
+        description: input.description,
+        inputSchema: input.inputSchema,
+        schemaHash,
+        approvedHash: existing?.approvedHash ?? null,
+        quarantined: !descriptionSafe || Boolean(existing?.quarantined) || schemaChanged,
+        isCore: existing?.isCore ?? false
+      });
+      synchronized.push({ tool, argumentNames: extractArgumentNames(input.inputSchema), descriptionSafe });
+    }
+
+    const records = synchronized.filter(({ descriptionSafe }) => descriptionSafe).map(({ tool, argumentNames }) => ({
+      _id: tool.id,
+      text: buildToolEmbeddingText(tool.name, tool.description, argumentNames),
+      name: tool.name,
+      description: tool.description,
+      argument_names: argumentNames,
+      server_id: tool.serverId
+    }));
+    for (let offset = 0; offset < records.length; offset += 100) {
+      const batch = records.slice(offset, offset + 100);
+      await withExponentialBackoff(() => this.pineconeIndex.upsertRecords({ records: batch }), this.backoffOptions);
+    }
+    return synchronized.map(({ tool }) => tool);
   }
 
   async searchTools(query: string, topK: number = 5): Promise<ToolSearchResult> {
