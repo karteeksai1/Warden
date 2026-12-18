@@ -151,6 +151,7 @@ export class DownstreamManager {
 
     const response = await serverState.client.listTools();
     const namespacedList: NamespacedTool[] = [];
+    const refreshedTools = new Map<string, NamespacedTool>();
 
     for (const tool of response.tools) {
       const namespacedName = `${serverName}.${tool.name}`;
@@ -170,9 +171,17 @@ export class DownstreamManager {
       };
 
       serverState.tools.set(namespacedName, namespacedTool);
+      refreshedTools.set(namespacedName, namespacedTool);
       this.toolRegistry.set(namespacedName, namespacedTool);
       namespacedList.push(namespacedTool);
     }
+
+    for (const previousName of serverState.tools.keys()) {
+      if (!refreshedTools.has(previousName) && this.toolRegistry.get(previousName)?.serverName === serverName) {
+        this.toolRegistry.delete(previousName);
+      }
+    }
+    serverState.tools = refreshedTools;
 
     return namespacedList;
   }
