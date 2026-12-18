@@ -302,16 +302,22 @@ export class InMemoryRouterDatabase implements RouterDatabase {
 }
 
 export const SEARCH_TOOLS_NAME = "search_tools";
+export const MAX_TOOL_SEARCH_QUERY_CHARS = 4_000;
+export const MAX_TOOL_SEARCH_RESULTS = 20;
 
 export const SEARCH_TOOLS_INPUT_SCHEMA = {
   type: "object",
   properties: {
     query: {
       type: "string",
+      minLength: 1,
+      maxLength: MAX_TOOL_SEARCH_QUERY_CHARS,
       description: "Description of desired functionality or intent"
     },
     top_k: {
-      type: "number",
+      type: "integer",
+      minimum: 1,
+      maximum: MAX_TOOL_SEARCH_RESULTS,
       description: "Maximum number of tools to retrieve (default: 5)"
     }
   },
@@ -522,12 +528,19 @@ export class SemanticToolRouter {
   }
 
   async searchTools(query: string, topK: number = 5): Promise<ToolSearchResult> {
+    const normalizedQuery = query.trim();
+    if (!normalizedQuery || normalizedQuery.length > MAX_TOOL_SEARCH_QUERY_CHARS) {
+      throw new Error(`Search query must contain 1 to ${MAX_TOOL_SEARCH_QUERY_CHARS} characters`);
+    }
+    if (!Number.isInteger(topK) || topK < 1 || topK > MAX_TOOL_SEARCH_RESULTS) {
+      throw new Error(`top_k must be an integer from 1 to ${MAX_TOOL_SEARCH_RESULTS}`);
+    }
     const pineconeResponse = await withExponentialBackoff(
       () =>
         this.pineconeIndex.searchRecords({
           query: {
             topK,
-            inputs: { text: query }
+            inputs: { text: normalizedQuery }
           }
         }),
       this.backoffOptions
@@ -575,7 +588,7 @@ export class SemanticToolRouter {
     await this.notifyToolListChanged();
 
     return {
-      query,
+      query: normalizedQuery,
       tools: verifiedMatchedTools,
       coreTools: verifiedCoreTools,
       droppedCount

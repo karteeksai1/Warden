@@ -62,6 +62,17 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
     expect(await unavailableRouter.checkHealth()).toBe(false);
   });
 
+  it("bounds semantic search query size and result count", async () => {
+    const searchRecords = vi.fn();
+    const router = new SemanticToolRouter({ upsertRecords: vi.fn(), searchRecords }, new InMemoryRouterDatabase());
+
+    await expect(router.searchTools("   ")).rejects.toThrow("must contain");
+    await expect(router.searchTools("x".repeat(4_001))).rejects.toThrow("must contain");
+    await expect(router.searchTools("find an order", 21)).rejects.toThrow("top_k");
+    await expect(router.searchTools("find an order", 1.5)).rejects.toThrow("top_k");
+    expect(searchRecords).not.toHaveBeenCalled();
+  });
+
   it("should verify exact Pinecone integrated index creation parameters for llama-text-embed-v2", async () => {
     const mockCreateIndexForModel = vi.fn().mockResolvedValue({ name: "warden-tools" });
     const mockPineconeClient: PineconeClientLike = {
