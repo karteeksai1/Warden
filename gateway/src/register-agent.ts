@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import dotenv from "dotenv";
 import { closeDatabaseClient, createDatabaseClient, parseEnvironment } from "@warden/shared";
 import { AuthService } from "./auth.js";
+import { AuditLog } from "./audit.js";
 
 dotenv.config();
 
@@ -21,6 +22,7 @@ async function main(): Promise<void> {
   const env = parseEnvironment(process.env);
   const database = createDatabaseClient(env.DATABASE_URL);
   const auth = new AuthService(database);
+  const auditLog = new AuditLog(database);
   const apiKey = crypto.randomBytes(32).toString("base64url");
   const allowedTools = (values.get("tools") ?? "").split(",").map((entry) => entry.trim()).filter(Boolean);
   try {
@@ -28,6 +30,17 @@ async function main(): Promise<void> {
       role: role as "agent" | "operator" | "admin",
       allowedTools
     });
+    try {
+      await auditLog.record({
+        actorName: "system:agent-provisioning",
+        action: "agent.created",
+        targetType: "agent",
+        targetId: agent.id,
+        details: { role: agent.role, allowedTools: agent.allowedTools }
+      });
+    } catch (error) {
+      process.stderr.write(`Agent was created but its audit event could not be persisted: ${error instanceof Error ? error.name : "unknown error"}\n`);
+    }
     process.stdout.write(`${JSON.stringify({ id: agent.id, name: agent.name, role: agent.role, allowedTools, apiKey }, null, 2)}\n`);
   } finally {
     await closeDatabaseClient(database);
