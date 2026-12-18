@@ -190,11 +190,13 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
       inputSchema: { type: "object", properties: { order_id: { type: "string" } } }
     };
     const approved = await router.registerTool({ ...base, autoApprove: true });
+    expect(mockUpsert).toHaveBeenCalledTimes(1);
 
     const unchanged = await router.synchronizeDownstreamTool(base);
     expect(unchanged.id).toBe(approved.id);
     expect(unchanged.approvedHash).toBe(approved.schemaHash);
     expect(unchanged.quarantined).toBe(false);
+    expect(mockUpsert).toHaveBeenCalledTimes(1);
 
     const changed = await router.synchronizeDownstreamTool({
       ...base,
@@ -205,6 +207,7 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
     expect(changed.schemaHash).not.toBe(approved.schemaHash);
     expect(changed.quarantined).toBe(true);
     expect(router.isToolApprovedAndSafe(changed)).toBe(false);
+    expect(mockUpsert).toHaveBeenCalledTimes(2);
   });
 
   it("stores poisoned descriptions as quarantined without embedding them", async () => {
@@ -402,8 +405,6 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
   });
 
   it("should expose search_tools and dynamically discovered tools through Gateway MCP Server", async () => {
-    const downstreamManager = new DownstreamManager();
-
     const mockPineconeIndex: PineconeIndexOperations = {
       upsertRecords: vi.fn().mockResolvedValue(undefined),
       searchRecords: vi.fn().mockResolvedValue({
@@ -426,7 +427,7 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
       autoApprove: true
     });
 
-    await router.registerTool({
+    const registeredDownstreamTool = await router.registerTool({
       id: "tool-orders-get",
       serverId: "orders",
       name: "orders.get_order",
@@ -435,6 +436,14 @@ describe("Semantic Tool Router & Pinecone Integration", () => {
       isCore: false,
       autoApprove: true
     });
+
+    const downstreamManager = {
+      getTool: (name: string) => name === registeredDownstreamTool.name
+        ? { namespacedName: name, schemaHash: registeredDownstreamTool.schemaHash }
+        : undefined,
+      getAllTools: () => [],
+      callTool: vi.fn()
+    } as unknown as DownstreamManager;
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const gatewayServer = createGatewayMcpServer(downstreamManager, router, undefined, undefined, {

@@ -459,7 +459,7 @@ export class SemanticToolRouter {
     entries: Array<{ input: Omit<ToolRegistrationInput, "approvedHash" | "autoApprove" | "isCore" | "index">; descriptionSafe?: boolean }>
   ): Promise<ToolRecord[]> {
     if (!this.database.findToolByName) throw new Error("Tool name lookup is not supported by this registry");
-    const synchronized: Array<{ tool: ToolRecord; argumentNames: string[]; descriptionSafe: boolean }> = [];
+    const synchronized: Array<{ tool: ToolRecord; argumentNames: string[]; descriptionSafe: boolean; needsIndex: boolean }> = [];
     for (const { input, descriptionSafe = true } of entries) {
       const existing = await this.database.findToolByName(input.name);
       const schemaHash = computeCanonicalSchemaHash({
@@ -468,6 +468,7 @@ export class SemanticToolRouter {
         inputSchema: input.inputSchema
       });
       const schemaChanged = Boolean(existing && existing.schemaHash !== schemaHash);
+      const needsIndex = !existing || schemaChanged || existing.serverId !== input.serverId;
       const tool = await this.database.saveTool({
         id: existing?.id ?? input.id ?? crypto.randomUUID(),
         serverId: input.serverId,
@@ -479,10 +480,14 @@ export class SemanticToolRouter {
         quarantined: !descriptionSafe || Boolean(existing?.quarantined) || schemaChanged,
         isCore: existing?.isCore ?? false
       });
-      synchronized.push({ tool, argumentNames: extractArgumentNames(input.inputSchema), descriptionSafe });
+      if (this.activeDiscoveredTools.has(tool.name)) {
+        if (tool.quarantined) this.activeDiscoveredTools.delete(tool.name);
+        else this.activeDiscoveredTools.set(tool.name, tool);
+      }
+      synchronized.push({ tool, argumentNames: extractArgumentNames(input.inputSchema), descriptionSafe, needsIndex });
     }
 
-    const records = synchronized.filter(({ descriptionSafe }) => descriptionSafe).map(({ tool, argumentNames }) => ({
+    const records = synchronized.filter(({ descriptionSafe, needsIndex }) => descriptionSafe && needsIndex).map(({ tool, argumentNames }) => ({
       _id: tool.id,
       text: buildToolEmbeddingText(tool.name, tool.description, argumentNames),
       name: tool.name,
@@ -580,6 +585,10 @@ export class SemanticToolRouter {
     return this.database.findToolByName(name);
   }
 
+  async findToolById(id: string): Promise<ToolRecord | null> {
+    return this.database.findToolById(id);
+  }
+
   async listRegisteredTools(): Promise<ToolRecord[]> {
     if (!this.database.findAllTools) throw new Error("Tool listing is not supported by this registry");
     return this.database.findAllTools();
@@ -592,6 +601,7 @@ export class SemanticToolRouter {
     tool.quarantined = false;
     if (isCore !== undefined) tool.isCore = isCore;
     const saved = await this.database.saveTool(tool);
+    if (this.activeDiscoveredTools.has(saved.name)) this.activeDiscoveredTools.set(saved.name, saved);
     await this.notifyToolListChanged();
     return saved;
   }
