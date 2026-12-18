@@ -31,7 +31,9 @@ export const environmentSchema = z.object({
     { message: "REDIS_URL must be a valid Redis connection string" }
   ),
   PINECONE_API_KEY: z.string().min(1, "PINECONE_API_KEY is required"),
-  PINECONE_INDEX_NAME: z.string().min(1, "PINECONE_INDEX_NAME is required")
+  PINECONE_INDEX_NAME: z.string().min(1, "PINECONE_INDEX_NAME is required"),
+  PINECONE_CLOUD: z.enum(["aws", "gcp", "azure"]).default("aws"),
+  PINECONE_REGION: z.string().min(1).default("us-east-1")
 }).superRefine((data, context) => {
   const databaseUrl = data.NEON_DATABASE_URL || data.DATABASE_URL;
   if (!databaseUrl) {

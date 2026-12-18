@@ -22,6 +22,18 @@ describe("Environment Schema Validation", () => {
     expect(result.DASHBOARD_ORIGINS).toBe("");
     expect(result.PINECONE_API_KEY).toBe(validBaseConfig.PINECONE_API_KEY);
     expect(result.PINECONE_INDEX_NAME).toBe(validBaseConfig.PINECONE_INDEX_NAME);
+    expect(result.PINECONE_CLOUD).toBe("aws");
+    expect(result.PINECONE_REGION).toBe("us-east-1");
+  });
+
+  it("accepts Pinecone cloud and region overrides", () => {
+    const result = parseEnvironment({ ...validBaseConfig, PINECONE_CLOUD: "gcp", PINECONE_REGION: "us-central1" });
+    expect(result.PINECONE_CLOUD).toBe("gcp");
+    expect(result.PINECONE_REGION).toBe("us-central1");
+  });
+
+  it("rejects unsupported Pinecone clouds", () => {
+    expect(safeParseEnvironment({ ...validBaseConfig, PINECONE_CLOUD: "on-prem" }).success).toBe(false);
   });
 
   it("should accept DATABASE_URL as fallback when NEON_DATABASE_URL is omitted", () => {

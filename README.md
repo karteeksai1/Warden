@@ -180,6 +180,8 @@ REDIS_URL=rediss://default:password@host:6379
 
 PINECONE_API_KEY=your_pinecone_api_key_here
 PINECONE_INDEX_NAME=warden-tools
+PINECONE_CLOUD=aws
+PINECONE_REGION=us-east-1
 ```
 
 ### Installation & Database Setup
