@@ -60,7 +60,10 @@ export class AuthService {
   }
 
   async agentHasToolAccess(agentId: string, toolName: string): Promise<boolean> {
-    if (!this.dbClient) return false;
+    if (!this.dbClient) {
+      const agent = Array.from(this.inMemoryAgents.values()).find((entry) => entry.id === agentId && entry.active !== false);
+      return agentCanAccessTool(agent, toolName);
+    }
     const rows = await this.dbClient.select({ role: agents.role, allowedTools: agents.allowedTools })
       .from(agents).where(and(eq(agents.id, agentId), eq(agents.active, true))).limit(1);
     const row = rows[0];
