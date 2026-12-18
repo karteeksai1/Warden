@@ -149,7 +149,13 @@ export class DownstreamManager {
       return [];
     }
 
-    const response = await serverState.client.listTools();
+    let response: Awaited<ReturnType<Client["listTools"]>>;
+    try {
+      response = await serverState.client.listTools();
+    } catch (error) {
+      serverState.status = "unhealthy";
+      throw error;
+    }
     const namespacedList: NamespacedTool[] = [];
     const refreshedTools = new Map<string, NamespacedTool>();
 
@@ -230,6 +236,9 @@ export class DownstreamManager {
     const serverState = this.servers.get(namespacedTool.serverName);
     if (!serverState) {
       throw new Error(`Server ${namespacedTool.serverName} unavailable`);
+    }
+    if (serverState.status !== "healthy") {
+      throw new Error(`Server ${namespacedTool.serverName} is not healthy`);
     }
 
     this.acquireCallSlot(namespacedTool.serverName);

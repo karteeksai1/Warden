@@ -23,4 +23,21 @@ describe("Downstream tool registry refresh", () => {
     expect(manager.getTool("catalog.new_tool")).toBeDefined();
     expect(manager.getAllTools().map((tool) => tool.namespacedName)).toEqual(["catalog.new_tool"]);
   });
+
+  it("marks schema refresh failures unhealthy and blocks calls until recovery", async () => {
+    const listTools = vi.fn()
+      .mockResolvedValueOnce({ tools: [{ name: "read", description: "Read", inputSchema: { type: "object" } }] })
+      .mockRejectedValueOnce(new Error("metadata unavailable"));
+    const client = {
+      connect: vi.fn().mockResolvedValue(undefined),
+      listTools
+    } as unknown as Client;
+    const manager = new DownstreamManager();
+    manager.registerServer({ name: "catalog", transport: "http", endpoint: "http://localhost/sse" }, client);
+    await manager.connectServer("catalog", {} as Transport);
+
+    await expect(manager.refreshServerTools("catalog")).rejects.toThrow("metadata unavailable");
+    expect(manager.getServers()[0]?.status).toBe("unhealthy");
+    await expect(manager.callTool("catalog.read", {})).rejects.toThrow("is not healthy");
+  });
 });
