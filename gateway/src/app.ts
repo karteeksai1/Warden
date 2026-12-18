@@ -4,7 +4,7 @@ import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import { AuthService } from "./auth.js";
 import { DownstreamManager } from "./downstream.js";
 import { createGatewayMcpServer } from "./proxy.js";
-import { SemanticToolRouter } from "./router.js";
+import { SemanticToolRouter, computeCanonicalSchemaHash } from "./router.js";
 import { SecurityScanner } from "./scanner.js";
 import { TelemetryService, ApprovalStatus, PolicyDecision } from "./telemetry/index.js";
 import { computeArgumentsHash } from "./telemetry/database.js";
@@ -101,16 +101,17 @@ export function createGatewayApp(
   });
 
   app.get("/ready", async (_req: Request, res: Response) => {
-    const [downstreamHealth, databaseReady] = await Promise.all([
+    const [downstreamHealth, databaseReady, policyStoreReady, semanticRouterReady] = await Promise.all([
       downstreamManager.checkHealth(),
-      authService.checkDatabaseHealth()
+      authService.checkDatabaseHealth(),
+      options.policyEnforcer ? options.policyEnforcer.checkHealth() : Promise.resolve(false),
+      router ? router.checkHealth() : Promise.resolve(false)
     ]);
     const downstreamReady = Object.values(downstreamHealth).every((state) => state.status === "healthy");
-    const policyStoreReady = options.policyEnforcer ? await options.policyEnforcer.checkHealth() : false;
-    const ready = Boolean(router) && databaseReady && policyStoreReady && downstreamReady;
+    const ready = semanticRouterReady && databaseReady && policyStoreReady && downstreamReady;
     res.status(ready ? 200 : 503).json({
       status: ready ? "ready" : "not_ready",
-      semantic_router: Boolean(router),
+      semantic_router: semanticRouterReady,
       database: databaseReady ? "healthy" : "unhealthy",
       policy_store: policyStoreReady ? "healthy" : "unhealthy",
       downstream: downstreamReady ? "healthy" : "degraded"
@@ -535,7 +536,36 @@ export function createGatewayApp(
       return;
     }
     try {
-      const tool = await router.approveTool(String(req.params.id), req.body?.is_core === true);
+      const id = String(req.params.id);
+      const registered = await router.findToolById(id);
+      if (!registered) {
+        res.status(404).json({ error: "Tool not found" });
+        return;
+      }
+      const downstreamTool = downstreamManager.getTool(registered.name);
+      if (!downstreamTool) {
+        res.status(409).json({ error: "Tool is not currently advertised by its downstream server" });
+        return;
+      }
+      const currentHash = computeCanonicalSchemaHash({
+        name: downstreamTool.namespacedName,
+        description: downstreamTool.description,
+        inputSchema: downstreamTool.inputSchema
+      });
+      if (currentHash !== registered.schemaHash) {
+        await router.quarantineTool(id);
+        res.status(409).json({ error: "Tool schema changed since synchronization and was quarantined" });
+        return;
+      }
+      const descriptionVerdict = scanner
+        ? await scanner.scanToolDescription(downstreamTool.description, downstreamTool.namespacedName)
+        : { safe: false };
+      if (!descriptionVerdict.safe) {
+        await router.quarantineTool(id);
+        res.status(409).json({ error: "Tool description failed security scanning and was quarantined" });
+        return;
+      }
+      const tool = await router.approveTool(id, req.body?.is_core === true);
       if (!tool) {
         res.status(404).json({ error: "Tool not found" });
         return;
