@@ -46,6 +46,8 @@ export function createGatewayMcpServer(
       const activeTools = await router.getActiveTools();
       const descriptionSafeTools = [];
       for (const tool of activeTools) {
+        const liveTool = downstreamManager.getTool(tool.name);
+        if (!liveTool || liveTool.schemaHash !== tool.schemaHash) continue;
         if (!scanner) {
           descriptionSafeTools.push(tool);
           continue;
@@ -186,12 +188,16 @@ export function createGatewayMcpServer(
         const searchResult = await router.searchTools(query, topK);
         const safeDiscoveredTools = [];
         for (const tool of searchResult.tools) {
+          const liveTool = downstreamManager.getTool(tool.name);
+          if (!liveTool || liveTool.schemaHash !== tool.schemaHash) continue;
           const verdict = scanner ? await scanner.scanToolDescription(tool.description, tool.name) : { safe: true };
           if (verdict.safe && agentCanAccessTool(sessionContext, tool.name)) safeDiscoveredTools.push(tool);
           else if (!verdict.safe) await router.quarantineTool(tool.id);
         }
         const safeCoreTools = [];
         for (const tool of searchResult.coreTools) {
+          const liveTool = downstreamManager.getTool(tool.name);
+          if (!liveTool || liveTool.schemaHash !== tool.schemaHash) continue;
           const verdict = scanner ? await scanner.scanToolDescription(tool.description, tool.name) : { safe: true };
           if (verdict.safe && agentCanAccessTool(sessionContext, tool.name)) safeCoreTools.push(tool);
           else if (!verdict.safe) await router.quarantineTool(tool.id);
