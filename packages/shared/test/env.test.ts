@@ -19,6 +19,7 @@ describe("Environment Schema Validation", () => {
     expect(result.REDIS_URL).toBe(validBaseConfig.REDIS_URL);
     expect(result.AGENT_REQUESTS_PER_MINUTE).toBe(30);
     expect(result.DAILY_REFUND_CAP_USD).toBe(1_000);
+    expect(result.DOWNSTREAM_SCHEMA_REFRESH_MS).toBe(30_000);
     expect(result.DASHBOARD_ORIGINS).toBe("");
     expect(result.PINECONE_API_KEY).toBe(validBaseConfig.PINECONE_API_KEY);
     expect(result.PINECONE_INDEX_NAME).toBe(validBaseConfig.PINECONE_INDEX_NAME);
@@ -34,6 +35,11 @@ describe("Environment Schema Validation", () => {
 
   it("rejects unsupported Pinecone clouds", () => {
     expect(safeParseEnvironment({ ...validBaseConfig, PINECONE_CLOUD: "on-prem" }).success).toBe(false);
+  });
+
+  it("validates downstream schema refresh interval bounds", () => {
+    expect(safeParseEnvironment({ ...validBaseConfig, DOWNSTREAM_SCHEMA_REFRESH_MS: "500" }).success).toBe(false);
+    expect(parseEnvironment({ ...validBaseConfig, DOWNSTREAM_SCHEMA_REFRESH_MS: "60000" }).DOWNSTREAM_SCHEMA_REFRESH_MS).toBe(60_000);
   });
 
   it("should accept DATABASE_URL as fallback when NEON_DATABASE_URL is omitted", () => {

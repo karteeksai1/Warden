@@ -182,6 +182,7 @@ PINECONE_API_KEY=your_pinecone_api_key_here
 PINECONE_INDEX_NAME=warden-tools
 PINECONE_CLOUD=aws
 PINECONE_REGION=us-east-1
+DOWNSTREAM_SCHEMA_REFRESH_MS=30000
 ```
 
 ### Installation & Database Setup
@@ -214,7 +215,7 @@ Dashboard sample records are disabled by default. To explicitly enable sample-on
 
 For a separately hosted dashboard, set `VITE_WARDEN_API_BASE_URL` in `dashboard/.env` to the gateway origin and set `DASHBOARD_ORIGINS` in the gateway environment to the exact dashboard origin, such as `https://dashboard.example.com`. Leave the API base URL unset when a same-origin reverse proxy is used. The gateway does not allow wildcard browser origins.
 
-The current bootstrap does not yet synchronize downstream tools into the Pinecone-backed registry. Registry routes therefore return `503` until that integration is enabled. Do not treat the tool approval flow as active in a default local run.
+At gateway startup, Warden creates or checks the configured Pinecone integrated-embedding index, synchronizes configured downstream servers, and indexes safe tool metadata. It periodically refreshes downstream tool lists using `DOWNSTREAM_SCHEMA_REFRESH_MS` (30 seconds by default). New tools remain unavailable until an administrator approves their schema. If an existing tool's schema changes, Warden retains the old approved hash and quarantines the tool for review. Tools from unavailable servers are left intact until Warden can refresh that server's authoritative tool list.
 
 Administrators can rotate a credential with `POST /agents/:id/rotate-key`; the response contains the new key once. Revoke a credential with `POST /agents/:id/revoke`. Database-backed authentication checks the active status on each request so revocation takes effect across gateway instances without waiting for a local cache to expire.
 

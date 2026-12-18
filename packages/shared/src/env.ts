@@ -24,6 +24,7 @@ export const environmentSchema = z.object({
   DOWNSTREAM_CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(100).default(5),
   DOWNSTREAM_CIRCUIT_COOLDOWN_MS: z.coerce.number().int().min(100).max(600_000).default(30_000),
   DOWNSTREAM_MAX_CONCURRENT_CALLS: z.coerce.number().int().min(1).max(10_000).default(50),
+  DOWNSTREAM_SCHEMA_REFRESH_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(30_000),
   NEON_DATABASE_URL: postgresUrlValidation.optional(),
   DATABASE_URL: postgresUrlValidation.optional(),
   REDIS_URL: z.string().min(1).refine(

@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { Pinecone } from "@pinecone-database/pinecone";
 import { parseEnvironment, createDatabaseClient, closeDatabaseClient } from "@warden/shared";
 import { AuthService } from "./auth.js";
 import { DownstreamManager } from "./downstream.js";
@@ -7,6 +8,8 @@ import { SecurityScanner } from "./scanner.js";
 import { TelemetryService } from "./telemetry/index.js";
 import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
 import { AuditLog } from "./audit.js";
+import { PineconeClientLike } from "./router.js";
+import { DrizzleRegistryServerStore, initializeSemanticToolRegistry, refreshAndSynchronizeDownstreamRegistry, scheduleDownstreamRegistryRefresh } from "./registry-sync.js";
 
 dotenv.config();
 
@@ -20,6 +23,7 @@ export * from "./scanner.js";
 export * from "./telemetry/index.js";
 export * from "./policy/redis-policy.js";
 export * from "./audit.js";
+export * from "./registry-sync.js";
 export * from "./telemetry/security-events.js";
 export * from "./telemetry/session-replay.js";
 
@@ -70,13 +74,27 @@ async function bootstrap() {
     }
   }));
 
+  const pinecone = new Pinecone({ apiKey: env.PINECONE_API_KEY }) as unknown as PineconeClientLike;
+  const scanner = new SecurityScanner(dbClient);
+  const { router, sync: registrySync } = await initializeSemanticToolRegistry({
+    pinecone,
+    indexName: env.PINECONE_INDEX_NAME,
+    cloud: env.PINECONE_CLOUD,
+    region: env.PINECONE_REGION,
+    database: dbClient,
+    downstream: downstreamManager,
+    scanner,
+    serverStore: new DrizzleRegistryServerStore(dbClient)
+  });
+  process.stdout.write(`Synchronized ${registrySync.toolsSynchronized} downstream tools, quarantined ${registrySync.toolsQuarantined}\n`);
+
   const telemetryService = new TelemetryService(dbClient);
   const auditLog = new AuditLog(dbClient);
   const app = createGatewayApp(
     authService,
     downstreamManager,
-    undefined,
-    new SecurityScanner(dbClient),
+    router,
+    scanner,
     telemetryService,
     {
       maxMcpSessionsPerAgent: env.MAX_MCP_SESSIONS_PER_AGENT,
@@ -84,6 +102,14 @@ async function bootstrap() {
       allowedDashboardOrigins: env.DASHBOARD_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean),
       auditLog
     }
+  );
+  const registryRefresh = scheduleDownstreamRegistryRefresh(env.DOWNSTREAM_SCHEMA_REFRESH_MS, () =>
+    refreshAndSynchronizeDownstreamRegistry(
+      downstreamManager,
+      router,
+      scanner,
+      new DrizzleRegistryServerStore(dbClient)
+    )
   );
 
   const httpServer = app.listen(env.PORT, () => {
@@ -98,9 +124,12 @@ async function bootstrap() {
     }, 10_000);
     forceExit.unref();
     const closeSessions = app.locals.shutdownMcpSessions as () => Promise<void>;
-    void closeSessions().catch((error) => {
-      process.stderr.write(`Failed to close MCP sessions: ${error instanceof Error ? error.message : String(error)}\n`);
-    }).finally(() => {
+    void Promise.allSettled([registryRefresh.close(), closeSessions()]).then((results) => {
+      for (const result of results) {
+        if (result.status === "rejected") {
+          process.stderr.write(`Failed during gateway shutdown: ${result.reason instanceof Error ? result.reason.name : "unknown"}\n`);
+        }
+      }
       httpServer.close(() => {
         void Promise.allSettled([downstreamManager.disconnectAll(), telemetryService.flush(), redisPolicy.close()])
           .then(() => closeDatabaseClient(dbClient))
