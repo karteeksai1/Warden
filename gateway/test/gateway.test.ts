@@ -74,7 +74,10 @@ describe("Gateway End-to-End MCP Proxy & Namespacing", () => {
     await downstreamManager.connectServer("email");
 
     [gatewayClientTransport, gatewayServerTransport] = InMemoryTransport.createLinkedPair();
-    const gatewayServer = createGatewayMcpServer(downstreamManager);
+    const gatewayServer = createGatewayMcpServer(downstreamManager, undefined, undefined, undefined, {
+      role: "admin",
+      allowedTools: []
+    });
     await gatewayServer.connect(gatewayServerTransport);
 
     gatewayClient = new Client({ name: "agent-client", version: "0.1.0" });

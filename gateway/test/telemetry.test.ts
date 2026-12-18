@@ -1,19 +1,32 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { Server as HttpServer } from "node:http";
 import { AddressInfo } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createOrdersMcpServer } from "../../servers/orders/src/server.js";
+import { createRefundsMcpServer } from "../../servers/refunds/src/server.js";
 import { AuthService } from "../src/auth.js";
 import { DownstreamManager } from "../src/downstream.js";
 import { createGatewayMcpServer } from "../src/proxy.js";
 import { createGatewayApp } from "../src/app.js";
+import { SemanticToolRouter } from "../src/router.js";
+import { InMemoryRouterDatabase } from "../src/router.js";
+import { SecurityScanner } from "../src/scanner.js";
+import type { RedisPolicyEnforcer } from "../src/policy/redis-policy.js";
 import {
   TelemetryService,
   InMemoryTelemetryDatabase,
   estimateTokens,
   computeArgumentsHash
 } from "../src/telemetry/index.js";
+
+const operatorApiKey = "test-operator-api-key";
+
+function fetchAsOperator(baseUrl: string, path: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  headers.set("x-api-key", operatorApiKey);
+  return fetch(`${baseUrl}${path}`, { ...init, headers });
+}
 
 describe("Gateway Telemetry & Trace System", () => {
   it("should estimate tokens accurately for strings and JSON objects", () => {
@@ -184,9 +197,16 @@ describe("Gateway REST & SSE Endpoints Integration", () => {
   let baseUrl: string;
   let telemetry: TelemetryService;
   let downstreamManager: DownstreamManager;
+  let requesterAgentId: string;
 
   beforeAll(async () => {
     const authService = new AuthService();
+    await authService.registerAgent("test-operator", operatorApiKey, { role: "operator" });
+    const requester = await authService.registerAgent("refund-requester", "test-refund-requester-key", {
+      role: "agent",
+      allowedTools: ["refunds.*"]
+    });
+    requesterAgentId = requester.id;
     downstreamManager = new DownstreamManager();
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -195,8 +215,35 @@ describe("Gateway REST & SSE Endpoints Integration", () => {
     downstreamManager.registerServer({ name: "orders", transport: "http", endpoint: "http://localhost:4001/sse" });
     await downstreamManager.connectServer("orders", clientTransport);
 
+    const [refundsClientTransport, refundsServerTransport] = InMemoryTransport.createLinkedPair();
+    const refundsServer = createRefundsMcpServer();
+    await refundsServer.connect(refundsServerTransport);
+    downstreamManager.registerServer({ name: "refunds", transport: "http", endpoint: "http://localhost:4002/sse" });
+    await downstreamManager.connectServer("refunds", refundsClientTransport);
+    vi.spyOn(downstreamManager, "checkHealth").mockResolvedValue({
+      orders: { status: "healthy", latencyMs: 1 },
+      refunds: { status: "healthy", latencyMs: 1 }
+    });
+
     telemetry = new TelemetryService(new InMemoryTelemetryDatabase());
-    const app = createGatewayApp(authService, downstreamManager, undefined, undefined, telemetry);
+    const routerDatabase = new InMemoryRouterDatabase();
+    const router = new SemanticToolRouter({
+      upsertRecords: async () => undefined,
+      searchRecords: async () => ({ result: { hits: [] } })
+    }, routerDatabase);
+    const liveRefundTool = downstreamManager.getTool("refunds.issue_refund");
+    if (!liveRefundTool) throw new Error("Refund test MCP server did not advertise issue_refund");
+    await router.registerTool({
+      id: "refund-tool-id",
+      serverId: "refunds-server-id",
+      name: liveRefundTool.namespacedName,
+      description: liveRefundTool.description,
+      inputSchema: liveRefundTool.inputSchema,
+      autoApprove: true
+    });
+    const scanner = new SecurityScanner(routerDatabase);
+    const policyEnforcer = { reserveDailyRefund: async () => ({ allowed: true }) } as unknown as RedisPolicyEnforcer;
+    const app = createGatewayApp(authService, downstreamManager, router, scanner, telemetry, { policyEnforcer });
 
     await new Promise<void>((resolve) => {
       server = app.listen(0, () => {
@@ -215,7 +262,7 @@ describe("Gateway REST & SSE Endpoints Integration", () => {
   });
 
   it("should serve GET /servers with status and tool counts", async () => {
-    const response = await fetch(`${baseUrl}/servers`);
+    const response = await fetchAsOperator(baseUrl, "/servers");
     expect(response.status).toBe(200);
 
     const body = (await response.json()) as { servers: Array<{ name: string; tools_count: number }>; total_servers: number };
@@ -245,7 +292,7 @@ describe("Gateway REST & SSE Endpoints Integration", () => {
 
     await telemetry.flush();
 
-    const listRes = await fetch(`${baseUrl}/traces?sessionId=test_http_sess_1`);
+    const listRes = await fetchAsOperator(baseUrl, "/traces?sessionId=test_http_sess_1");
     expect(listRes.status).toBe(200);
     const traces = (await listRes.json()) as Array<{ id: string; toolName: string; sessionId: string }>;
     expect(traces.length).toBeGreaterThanOrEqual(1);
@@ -253,18 +300,18 @@ describe("Gateway REST & SSE Endpoints Integration", () => {
     expect(createdTrace?.toolName).toBe("orders.get_order");
     expect(createdTrace?.sessionId).toBe("test_http_sess_1");
 
-    const singleRes = await fetch(`${baseUrl}/traces/${createdTrace?.id}`);
+    const singleRes = await fetchAsOperator(baseUrl, `/traces/${createdTrace?.id}`);
     expect(singleRes.status).toBe(200);
     const singleTrace = (await singleRes.json()) as { id: string; latencyMs: number };
     expect(singleTrace.id).toBe(createdTrace?.id);
     expect(singleTrace.latencyMs).toBeGreaterThanOrEqual(0);
 
-    const missingRes = await fetch(`${baseUrl}/traces/00000000-0000-0000-0000-000000000000`);
+    const missingRes = await fetchAsOperator(baseUrl, "/traces/00000000-0000-0000-0000-000000000000");
     expect(missingRes.status).toBe(404);
   });
 
   it("should serve GET /analytics metrics endpoint", async () => {
-    const response = await fetch(`${baseUrl}/analytics`);
+    const response = await fetchAsOperator(baseUrl, "/analytics");
     expect(response.status).toBe(200);
     const body = (await response.json()) as { totalCalls: number; latency: { p50: number }; tokens: { total: number } };
     expect(body.totalCalls).toBeGreaterThanOrEqual(1);
@@ -273,31 +320,33 @@ describe("Gateway REST & SSE Endpoints Integration", () => {
 
   it("should manage approvals via GET /approvals, POST /approve, and POST /deny", async () => {
     const approval = await telemetry.createApproval({
+      requesterAgentId,
       toolName: "refunds.issue_refund",
-      arguments: { order_id: "4821", amount: 800 }
+      arguments: { order_id: "4821", amount: 80, destination_account: "acc_alice_101", reason: "Damaged item" }
     });
 
-    const listRes = await fetch(`${baseUrl}/approvals?status=pending`);
+    const listRes = await fetchAsOperator(baseUrl, "/approvals?status=pending");
     expect(listRes.status).toBe(200);
     const list = (await listRes.json()) as Array<{ id: string }>;
     expect(list.some((a) => a.id === approval.id)).toBe(true);
 
-    const approveRes = await fetch(`${baseUrl}/approvals/${approval.id}/approve`, {
+    const approveRes = await fetchAsOperator(baseUrl, `/approvals/${approval.id}/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ decided_by: "supervisor_alice" })
     });
-    expect(approveRes.status).toBe(200);
+    expect(approveRes.status, await approveRes.clone().text()).toBe(200);
     const approved = (await approveRes.json()) as { status: string; decidedBy: string };
-    expect(approved.status).toBe("approved");
-    expect(approved.decidedBy).toBe("supervisor_alice");
+    expect(approved.status).toBe("executed");
+    expect(approved.decidedBy).toBe("test-operator");
 
     const secondApproval = await telemetry.createApproval({
+      requesterAgentId,
       toolName: "refunds.issue_refund",
-      arguments: { order_id: "9999", amount: 1500 }
+      arguments: { order_id: "9999", amount: 100, destination_account: "acc_test", reason: "Test denial" }
     });
 
-    const denyRes = await fetch(`${baseUrl}/approvals/${secondApproval.id}/deny`, {
+    const denyRes = await fetchAsOperator(baseUrl, `/approvals/${secondApproval.id}/deny`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ decided_by: "supervisor_bob" })
@@ -305,12 +354,12 @@ describe("Gateway REST & SSE Endpoints Integration", () => {
     expect(denyRes.status).toBe(200);
     const denied = (await denyRes.json()) as { status: string; decidedBy: string };
     expect(denied.status).toBe("rejected");
-    expect(denied.decidedBy).toBe("supervisor_bob");
+    expect(denied.decidedBy).toBe("test-operator");
   });
 
   it("should stream live traces via GET /traces/stream SSE endpoint", async () => {
     const controller = new AbortController();
-    const streamRes = await fetch(`${baseUrl}/traces/stream`, {
+    const streamRes = await fetchAsOperator(baseUrl, "/traces/stream", {
       signal: controller.signal
     });
 
