@@ -118,6 +118,21 @@ describe("Gateway End-to-End MCP Proxy & Namespacing", () => {
     expect(order.total_amount).toBe(89.99);
   });
 
+  it("should reject arguments that violate the downstream tool schema", async () => {
+    const result = await gatewayClient.callTool({
+      name: "refunds.issue_refund",
+      arguments: {
+        order_id: "4821",
+        amount: "45.00",
+        destination_account: "acc_alice_101",
+        reason: "Customer requested partial refund"
+      }
+    });
+
+    expect(result.isError).toBe(true);
+    expect(getFirstTextContent(result)).toContain("failed the downstream tool schema");
+  });
+
   it("should proxy kb.search_policy call end-to-end to downstream kb server", async () => {
     const result = await gatewayClient.callTool({
       name: "kb.search_policy",
@@ -188,7 +203,7 @@ describe("Gateway End-to-End MCP Proxy & Namespacing", () => {
     });
 
     expect(result.isError).toBe(true);
-    expect(getFirstTextContent(result)).toContain("Gateway error calling tool unknown_server.fake_tool");
+    expect(getFirstTextContent(result)).toContain("Tool is unavailable through the gateway");
   });
 
 });

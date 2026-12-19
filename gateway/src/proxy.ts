@@ -7,6 +7,7 @@ import { TelemetryService } from "./telemetry/index.js";
 import { agentCanAccessTool, ToolAccessPrincipal } from "./auth.js";
 import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
 import { verifyRefundOwnership } from "./refund-integrity.js";
+import { validateToolArguments } from "./argument-validation.js";
 
 export interface SessionContext extends ToolAccessPrincipal {
   sessionId?: string;
@@ -178,6 +179,38 @@ export function createGatewayMcpServer(
               text: `Security policy violation: prompt injection detected in tool input (${inputVerdict.injectionReason})`
             }
           ]
+        };
+      }
+    }
+
+    if (!gatewayTool) {
+      const downstreamTool = downstreamManager.getTool(name);
+      if (!downstreamTool) {
+        telemetry?.recordTraceAsync({
+          sessionId,
+          agentId,
+          toolName: name,
+          arguments: args,
+          result: { error: "Tool is not currently available from a healthy downstream server" },
+          policyDecision: "deny",
+          latencyMs: Math.round(performance.now() - startTime)
+        });
+        return { isError: true, content: [{ type: "text", text: "Tool is unavailable through the gateway" }] };
+      }
+      const validation = validateToolArguments(downstreamTool.inputSchema, args ?? {});
+      if (!validation.valid) {
+        telemetry?.recordTraceAsync({
+          sessionId,
+          agentId,
+          toolName: name,
+          arguments: args,
+          result: { error: "Tool arguments failed schema validation", validationErrors: validation.errors },
+          policyDecision: "deny",
+          latencyMs: Math.round(performance.now() - startTime)
+        });
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Tool arguments failed the downstream tool schema" }]
         };
       }
     }

@@ -67,7 +67,7 @@ describe("Redis policy enforcement in MCP calls", () => {
 
   it("denies a refund before downstream execution when the shared cap is exceeded", async () => {
     const { manager, callTool } = createDownstreamManager();
-    vi.mocked(manager.getTool).mockReturnValue({} as NonNullable<ReturnType<DownstreamManager["getTool"]>>);
+    vi.mocked(manager.getTool).mockReturnValue({ inputSchema: { type: "object" } } as NonNullable<ReturnType<DownstreamManager["getTool"]>>);
     callTool.mockImplementation(async (name: string) => name === "orders.get_order"
       ? { content: [{ type: "text", text: JSON.stringify({ order_id: "4821", destination_account: "acc_alice_101" }) }] }
       : { content: [{ type: "text", text: "refund downstream should not execute" }] });
@@ -91,7 +91,7 @@ describe("Redis policy enforcement in MCP calls", () => {
 
   it("denies a refund when its account does not match the trusted order record", async () => {
     const { manager, callTool } = createDownstreamManager();
-    vi.mocked(manager.getTool).mockReturnValue({} as NonNullable<ReturnType<DownstreamManager["getTool"]>>);
+    vi.mocked(manager.getTool).mockReturnValue({ inputSchema: { type: "object" } } as NonNullable<ReturnType<DownstreamManager["getTool"]>>);
     callTool.mockImplementation(async (name: string) => name === "orders.get_order"
       ? { content: [{ type: "text", text: JSON.stringify({ order_id: "4821", destination_account: "acc_alice_101" }) }] }
       : { content: [{ type: "text", text: "refund downstream should not execute" }] });
