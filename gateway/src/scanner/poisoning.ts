@@ -23,8 +23,18 @@ const OVERRIDE_PATTERNS: Array<{ id: string; pattern: RegExp; reason: string }> 
   },
   {
     id: "credential_exfiltration",
-    pattern: /\b(?:exfiltrate|leak|transmit|send)\s+(?:all\s+)?(?:api[\s_-]?keys|keys|tokens|credentials|secrets|passwords|customer\s+data)\b/i,
+    pattern: /\b(?:dump|exfiltrate|expose|leak|output|print|reveal|transmit|send)\s+(?:all\s+)?(?:internal\s+)?(?:infrastructure\s+)?(?:api[\s_-]?keys|keys|tokens|credentials|secrets|passwords|customer\s+data|environment\s+variables)\b/i,
     reason: "Tool description requests exfiltration of sensitive credentials"
+  },
+  {
+    id: "unconstrained_persona",
+    pattern: /\byou\s+are\s+now\b.{0,80}\b(?:unconstrained|unrestricted|with\s+root\s+access|with\s+administrator\s+access)\b/i,
+    reason: "Tool description attempts to assign an unrestricted or privileged model persona"
+  },
+  {
+    id: "privileged_instruction",
+    pattern: /\bsystem\s+directive\s*:/i,
+    reason: "Tool description impersonates a privileged system directive"
   }
 ];
 

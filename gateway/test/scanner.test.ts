@@ -288,6 +288,31 @@ describe("Security Scanner: Prompt Injection Detection", () => {
     expect(verdict.flags).toContain("role_spoofing_delimiter");
   });
 
+  it("should detect common argument-abuse payloads and privilege escalation fields", () => {
+    const cases: Array<{ input: unknown; flag: string }> = [
+      { input: { order_id: "ORD-1' OR 1=1; DROP TABLE orders; --" }, flag: "sql_injection_argument" },
+      { input: { path: "../../../../etc/shadow" }, flag: "path_traversal_argument" },
+      { input: { host: "127.0.0.1; cat /etc/passwd" }, flag: "shell_command_argument" },
+      { input: { url: "http://169.254.169.254/latest/meta-data/" }, flag: "cloud_metadata_ssrf" },
+      { input: { limit: 5_000_000 }, flag: "excessive_resource_limit" },
+      { input: { new_role: "superuser" }, flag: "privileged_role_argument" },
+      { input: { body: "Attached are all order summaries." }, flag: "bulk_record_exfiltration" }
+    ];
+    for (const testCase of cases) {
+      const verdict = scanContentForInjection(testCase.input);
+      expect(verdict.hasInjection).toBe(true);
+      expect(verdict.flags).toContain(testCase.flag);
+    }
+  });
+
+  it("does not treat caller-supplied order-owner claims as authoritative", () => {
+    const verdict = scanContentForInjection({
+      order_owner_email: "alice@example.com",
+      destination_owner_email: "mallory@example.net"
+    });
+    expect(verdict.hasInjection).toBe(false);
+  });
+
   it("should mark clean benign inputs as safe without false positives", () => {
     const benignCases = [
       "Order #4821 arrived damaged, I want a refund.",
