@@ -12,6 +12,7 @@ import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
 import { deriveSecurityEvents } from "./telemetry/security-events.js";
 import { deriveSessionReplay } from "./telemetry/session-replay.js";
 import { AuditLog } from "./audit.js";
+import { verifyRefundOwnership } from "./refund-integrity.js";
 
 function boundedQueryInteger(value: unknown, fallback: number, maximum: number): number {
   if (value === undefined) return fallback;
@@ -355,6 +356,17 @@ export function createGatewayApp(
       if (inputVerdict.hasInjection) {
         res.status(409).json({ error: "Approval arguments failed security scanning" });
         return;
+      }
+      if (pending.toolName === "refunds.issue_refund") {
+        const ownership = await verifyRefundOwnership(downstreamManager, pending.arguments);
+        if (ownership !== "verified") {
+          res.status(ownership === "unavailable" ? 503 : 409).json({
+            error: ownership === "mismatch"
+              ? "Refund destination does not match the verified order account"
+              : "Order ownership could not be verified"
+          });
+          return;
+        }
       }
       if (computeArgumentsHash(pending.arguments) !== pending.argumentsHash) {
         res.status(409).json({ error: "Approval arguments failed integrity verification" });

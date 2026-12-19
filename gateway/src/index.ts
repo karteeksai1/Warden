@@ -24,6 +24,7 @@ export * from "./telemetry/index.js";
 export * from "./policy/redis-policy.js";
 export * from "./audit.js";
 export * from "./registry-sync.js";
+export * from "./refund-integrity.js";
 export * from "./telemetry/security-events.js";
 export * from "./telemetry/session-replay.js";
 

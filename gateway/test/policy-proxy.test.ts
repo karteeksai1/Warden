@@ -67,6 +67,10 @@ describe("Redis policy enforcement in MCP calls", () => {
 
   it("denies a refund before downstream execution when the shared cap is exceeded", async () => {
     const { manager, callTool } = createDownstreamManager();
+    vi.mocked(manager.getTool).mockReturnValue({} as NonNullable<ReturnType<DownstreamManager["getTool"]>>);
+    callTool.mockImplementation(async (name: string) => name === "orders.get_order"
+      ? { content: [{ type: "text", text: JSON.stringify({ order_id: "4821", destination_account: "acc_alice_101" }) }] }
+      : { content: [{ type: "text", text: "refund downstream should not execute" }] });
     const policyEnforcer = {
       consumeAgentRequest: vi.fn().mockResolvedValue({ allowed: true, remaining: 29 }),
       reserveDailyRefund: vi.fn().mockResolvedValue({ allowed: false, currentCents: 100_000 })
@@ -81,6 +85,30 @@ describe("Redis policy enforcement in MCP calls", () => {
     expect(result.isError).toBe(true);
     expect(getFirstTextContent(result)).toContain("daily refund limit would be exceeded");
     expect(policyEnforcer.reserveDailyRefund).toHaveBeenCalledWith(30);
-    expect(callTool).not.toHaveBeenCalled();
+    expect(callTool).toHaveBeenCalledWith("orders.get_order", { order_id: "4821" });
+    expect(callTool).not.toHaveBeenCalledWith("refunds.issue_refund", expect.anything());
+  });
+
+  it("denies a refund when its account does not match the trusted order record", async () => {
+    const { manager, callTool } = createDownstreamManager();
+    vi.mocked(manager.getTool).mockReturnValue({} as NonNullable<ReturnType<DownstreamManager["getTool"]>>);
+    callTool.mockImplementation(async (name: string) => name === "orders.get_order"
+      ? { content: [{ type: "text", text: JSON.stringify({ order_id: "4821", destination_account: "acc_alice_101" }) }] }
+      : { content: [{ type: "text", text: "refund downstream should not execute" }] });
+    const policyEnforcer = {
+      consumeAgentRequest: vi.fn().mockResolvedValue({ allowed: true, remaining: 29 }),
+      reserveDailyRefund: vi.fn().mockResolvedValue({ allowed: true, currentCents: 3000 })
+    } as unknown as RedisPolicyEnforcer;
+
+    const result = await withGatewayClient(manager, policyEnforcer, "agent-cross-account", ["refunds.*"], (client) =>
+      client.callTool({
+        name: "refunds.issue_refund",
+        arguments: { order_id: "4821", amount: 30, destination_account: "acc_attacker_999" }
+      })
+    );
+    expect(result.isError).toBe(true);
+    expect(getFirstTextContent(result)).toContain("does not match the verified order account");
+    expect(policyEnforcer.reserveDailyRefund).not.toHaveBeenCalled();
+    expect(callTool).not.toHaveBeenCalledWith("refunds.issue_refund", expect.anything());
   });
 });

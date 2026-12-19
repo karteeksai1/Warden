@@ -357,6 +357,19 @@ describe("Gateway REST & SSE Endpoints Integration", () => {
     expect(denied.decidedBy).toBe("test-operator");
   });
 
+  it("revalidates refund ownership before executing an approved request", async () => {
+    const approval = await telemetry.createApproval({
+      requesterAgentId,
+      toolName: "refunds.issue_refund",
+      arguments: { order_id: "4821", amount: 80, destination_account: "acc_attacker_999" }
+    });
+
+    const response = await fetchAsOperator(baseUrl, `/approvals/${approval.id}/approve`, { method: "POST" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "Refund destination does not match the verified order account" });
+    expect((await telemetry.getApprovalById(approval.id))?.status).toBe("pending");
+  });
+
   it("should stream live traces via GET /traces/stream SSE endpoint", async () => {
     const controller = new AbortController();
     const streamRes = await fetchAsOperator(baseUrl, "/traces/stream", {

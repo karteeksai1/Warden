@@ -6,6 +6,7 @@ import { SecurityScanner } from "./scanner.js";
 import { TelemetryService } from "./telemetry/index.js";
 import { agentCanAccessTool, ToolAccessPrincipal } from "./auth.js";
 import { RedisPolicyEnforcer } from "./policy/redis-policy.js";
+import { verifyRefundOwnership } from "./refund-integrity.js";
 
 export interface SessionContext extends ToolAccessPrincipal {
   sessionId?: string;
@@ -316,6 +317,24 @@ export function createGatewayMcpServer(
           latencyMs: Math.round(performance.now() - startTime)
         });
         return { isError: true, content: [{ type: "text", text: "Refund denied because the amount must be a positive number" }] };
+      }
+      const ownership = await verifyRefundOwnership(downstreamManager, (args ?? {}) as Record<string, unknown>);
+      if (ownership !== "verified") {
+        telemetry?.recordTraceAsync({
+          sessionId,
+          agentId,
+          toolName: name,
+          arguments: args,
+          result: { error: ownership === "mismatch" ? "Refund destination does not match the verified order owner" : "Order ownership could not be verified" },
+          policyDecision: "deny",
+          latencyMs: Math.round(performance.now() - startTime)
+        });
+        return {
+          isError: true,
+          content: [{ type: "text", text: ownership === "mismatch"
+            ? "Refund denied because the destination does not match the verified order account"
+            : "Refund denied because order ownership could not be verified" }]
+        };
       }
       if (amount > 50) {
         const approvalTrace = await telemetry?.recordTrace({

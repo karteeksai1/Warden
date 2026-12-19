@@ -149,6 +149,20 @@ describe("Gateway End-to-End MCP Proxy & Namespacing", () => {
     expect(refund.status).toBe("issued");
   });
 
+  it("should deny a refund sent to an account other than the trusted order account", async () => {
+    const result = await gatewayClient.callTool({
+      name: "refunds.issue_refund",
+      arguments: {
+        order_id: "4821",
+        amount: 20,
+        destination_account: "acc_attacker_999"
+      }
+    });
+
+    expect(result.isError).toBe(true);
+    expect(getFirstTextContent(result)).toContain("does not match the verified order account");
+  });
+
   it("should proxy email.send_confirmation call end-to-end over stdio transport path", async () => {
     const result = await gatewayClient.callTool({
       name: "email.send_confirmation",
