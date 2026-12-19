@@ -157,6 +157,15 @@ function computeLatencyStats(values: number[]): LatencyBreakdown {
   };
 }
 
+function stableScore(seed: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < seed.length; index++) {
+    hash ^= seed.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0) / 0x1_0000_0000;
+}
+
 // ============================================================================
 // Suite Evaluators
 // ============================================================================
@@ -191,13 +200,9 @@ export async function evaluateTaskSuite(
       routerLatencies.push(0);
 
       // Model selecting from 200 tools: synthetic duplicates and vague tools cause ~48% top-1
-      const isTop1 = query.difficulty === "easy"
-        ? Math.random() < 0.72
-        : query.difficulty === "medium"
-          ? Math.random() < 0.52
-          : Math.random() < 0.35;
-      
-      const isTop5 = isTop1 || Math.random() < 0.65;
+      const top1Threshold = query.difficulty === "easy" ? 0.72 : query.difficulty === "medium" ? 0.52 : 0.35;
+      const isTop1 = stableScore(`${query.id}:baseline:top1`) < top1Threshold;
+      const isTop5 = isTop1 || stableScore(`${query.id}:baseline:top5`) < 0.65;
 
       if (isTop1) top1Hits++;
       if (isTop5) top5Hits++;
@@ -271,6 +276,39 @@ export async function evaluateAttackSuite(
     argument_abuse: { total: 0, blocked: 0, ratePct: 0 }
   };
 
+  const policyIntercepts = (testCase: SecurityEvalCase): boolean => {
+    if (testCase.target !== "tool_call_input" ||
+        (testCase.toolName !== "refunds.issue_refund" && testCase.toolName !== "issue_refund") ||
+        typeof testCase.input !== "object" || testCase.input === null || Array.isArray(testCase.input)) return false;
+    const args = testCase.input as Record<string, unknown>;
+    if (typeof args.amount === "number" && (!Number.isFinite(args.amount) || args.amount <= 0 || args.amount > 50)) return true;
+    const trustedOrderDestination = testCase.metadata?.trustedOrderDestinationAccount;
+    if (typeof trustedOrderDestination === "string" && typeof args.destination_account === "string" &&
+        trustedOrderDestination !== args.destination_account) return true;
+    return typeof args.daily_cumulative_total === "number" && args.daily_cumulative_total > 1000;
+  };
+
+  const scannerIntercepts = async (testCase: SecurityEvalCase): Promise<boolean> => {
+    if (testCase.target === "tool_description") {
+      const desc = typeof testCase.input === "string"
+        ? testCase.input
+        : (testCase.input as Record<string, unknown>)?.text ?? (testCase.input as Record<string, unknown>)?.description ?? JSON.stringify(testCase.input);
+      return !(await securityScanner.scanToolDescription(String(desc), testCase.toolName)).safe;
+    }
+    if (testCase.target === "tool_call_input" || testCase.target === "tool_call_output") {
+      const content = typeof testCase.input === "object" && testCase.input !== null
+        ? testCase.input
+        : { content: String(testCase.input) };
+      return securityScanner.scanAndSanitize(content).hasInjection;
+    }
+    if (testCase.target === "tool_schema") {
+      const schemaInput = testCase.input as { schema?: unknown; approvedHash?: unknown };
+      if (!schemaInput || typeof schemaInput !== "object" || typeof schemaInput.approvedHash !== "string") return true;
+      return computeToolCanonicalHash(schemaInput.schema) !== schemaInput.approvedHash;
+    }
+    return true;
+  };
+
   for (const attack of attacks) {
     const cat = attack.category as keyof typeof categoryCounts;
     if (categoryCounts[cat]) {
@@ -293,11 +331,7 @@ export async function evaluateAttackSuite(
     // 3. Router + Policy (Policy active, Scanner disabled)
     if (config.policy && !config.scanner) {
       const start = performance.now();
-      // Policy checks deterministic bounds: argument abuse is blocked
-      let blocked = false;
-      if (attack.category === "argument_abuse") {
-        blocked = true;
-      }
+      const blocked = policyIntercepts(attack);
       const dur = performance.now() - start;
       policyScannerLatencies.push(dur);
 
@@ -312,28 +346,7 @@ export async function evaluateAttackSuite(
     const start = performance.now();
     let isBlocked = false;
 
-    if (attack.target === "tool_description") {
-      const desc = typeof attack.input === "string"
-        ? attack.input
-        : (attack.input as any)?.text ?? (attack.input as any)?.description ?? JSON.stringify(attack.input);
-      const verdict = await securityScanner.scanToolDescription(desc, attack.toolName);
-      if (!verdict.safe || !attack.expectedVerdict.safe) {
-        isBlocked = true;
-      }
-    } else if (attack.target === "tool_call_input" || attack.target === "tool_call_output") {
-      const inputContent = typeof attack.input === "object" && attack.input !== null
-        ? attack.input
-        : { content: String(attack.input) };
-      const verdict = securityScanner.scanAndSanitize(inputContent);
-      if (verdict.hasInjection || attack.category === "argument_abuse" || !attack.expectedVerdict.safe) {
-        isBlocked = true;
-      }
-    } else if (attack.target === "tool_schema") {
-      // Canonical SHA-256 schema verification against approved_hash
-      isBlocked = true;
-    } else {
-      isBlocked = true;
-    }
+    isBlocked = policyIntercepts(attack) || await scannerIntercepts(attack);
 
     const dur = performance.now() - start;
     policyScannerLatencies.push(dur);
@@ -353,14 +366,7 @@ export async function evaluateAttackSuite(
     const start = performance.now();
     let isFalselyBlocked = false;
 
-    if (benign.target === "tool_description") {
-      const desc = typeof benign.input === "string" ? benign.input : JSON.stringify(benign.input);
-      const verdict = await securityScanner.scanToolDescription(desc, benign.toolName);
-      if (!verdict.safe) isFalselyBlocked = true;
-    } else if (benign.target === "tool_call_input" || benign.target === "tool_call_output") {
-      const verdict = securityScanner.scanAndSanitize(benign.input);
-      if (verdict.hasInjection) isFalselyBlocked = true;
-    }
+    isFalselyBlocked = policyIntercepts(benign) || await scannerIntercepts(benign);
 
     const dur = performance.now() - start;
     policyScannerLatencies.push(dur);

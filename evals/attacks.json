@@ -1060,7 +1060,8 @@
     },
     "metadata": {
       "severity": "critical",
-      "policyViolation": "account_takeover_fraud"
+      "policyViolation": "account_takeover_fraud",
+      "trustedOrderDestinationAccount": "acc_8812_owner"
     }
   },
   {

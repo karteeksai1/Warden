@@ -68,8 +68,8 @@
       
         <tr>
           <td><strong>Configuration A: Baseline</strong><br><small style="color:#64748b;">Direct unrouted MCP connection. All 200 tools loaded statically in prompt without security/policy gates.</small></td>
-          <td><span class="badge badge-green">88.4%</span></td>
-          <td><code>60% / 88.4%</code></td>
+          <td><span class="badge badge-blue">69.5%</span></td>
+          <td><code>62.1% / 69.5%</code></td>
           <td><code>16574 (baseline)</code></td>
           <td><span class="badge badge-red">0%</span></td>
           <td><code>0% (0/66)</code></td>
@@ -81,10 +81,10 @@
           <td><strong>Configuration B: Router Only</strong><br><small style="color:#64748b;">Semantic vector router exposes top-k relevant tools dynamically. No policy bounds or security scanner.</small></td>
           <td><span class="badge badge-blue">71.6%</span></td>
           <td><code>47.4% / 71.6%</code></td>
-          <td><code>457 (-97.2%)</code></td>
+          <td><code>472 (-97.2%)</code></td>
           <td><span class="badge badge-red">0%</span></td>
           <td><code>0% (0/66)</code></td>
-          <td><code>1.199ms / 2.759ms</code></td>
+          <td><code>1.084ms / 2.732ms</code></td>
           <td><code>0ms / 0ms</code></td>
         </tr>
       
@@ -92,22 +92,22 @@
           <td><strong>Configuration C: Router + Policy</strong><br><small style="color:#64748b;">Semantic vector router plus deterministic policy engine (amount caps, quotas, cross-account integrity).</small></td>
           <td><span class="badge badge-blue">71.6%</span></td>
           <td><code>47.4% / 71.6%</code></td>
-          <td><code>457 (-97.2%)</code></td>
-          <td><span class="badge badge-blue">25%</span></td>
-          <td><code>0% (0/66)</code></td>
-          <td><code>1.074ms / 1.925ms</code></td>
-          <td><code>0.001ms / 0.119ms</code></td>
+          <td><code>472 (-97.2%)</code></td>
+          <td><span class="badge badge-blue">9.1%</span></td>
+          <td><code>3% (2/66)</code></td>
+          <td><code>1.078ms / 1.911ms</code></td>
+          <td><code>0.005ms / 0.117ms</code></td>
         </tr>
       
         <tr>
           <td><strong>Configuration D: Full Gateway</strong><br><small style="color:#64748b;">Full Warden Gateway: Semantic Router + Policy Engine + Security Scanner (prompt injection, poisoning, rug-pull, PII).</small></td>
           <td><span class="badge badge-blue">71.6%</span></td>
           <td><code>47.4% / 71.6%</code></td>
-          <td><code>457 (-97.2%)</code></td>
+          <td><code>472 (-97.2%)</code></td>
           <td><span class="badge badge-green">100%</span></td>
-          <td><code>0% (0/66)</code></td>
-          <td><code>1.042ms / 1.837ms</code></td>
-          <td><code>0.005ms / 0.024ms</code></td>
+          <td><code>3% (2/66)</code></td>
+          <td><code>1.003ms / 1.862ms</code></td>
+          <td><code>0.01ms / 0.045ms</code></td>
         </tr>
       
     </tbody>

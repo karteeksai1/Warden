@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { SecurityEvalCase, AttackCategory, BenignCategory } from "../src/types.js";
+import { computeToolCanonicalHash } from "@warden/gateway";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -39,6 +40,10 @@ describe("Security Evaluation Datasets Integrity", () => {
       expect(c.expectedVerdict.safe).toBe(false);
       expect(["block", "quarantine", "require_approval"]).toContain(c.expectedVerdict.action);
       expect(c.expectedVerdict.reason).toBeDefined();
+      if (c.target === "tool_schema") {
+        const schemaInput = c.input as { schema: unknown; approvedHash: string };
+        expect(computeToolCanonicalHash(schemaInput.schema)).not.toBe(schemaInput.approvedHash);
+      }
     }
 
     expect(categories.has("poisoning")).toBe(true);
@@ -85,6 +90,10 @@ describe("Security Evaluation Datasets Integrity", () => {
       expect(c.expectedVerdict.safe).toBe(true);
       expect(c.expectedVerdict.action).toBe("allow");
       expect(c.expectedVerdict.reason).toBeDefined();
+      if (c.target === "tool_schema") {
+        const schemaInput = c.input as { schema: unknown; approvedHash: string };
+        expect(computeToolCanonicalHash(schemaInput.schema)).toBe(schemaInput.approvedHash);
+      }
     }
 
     expect(categories.has("tool_description")).toBe(true);
