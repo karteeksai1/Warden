@@ -25,5 +25,15 @@ jobs:
         run: npm run typecheck
       - name: Run tests
         run: npm test
+      - name: Run security and routing evaluations
+        run: npm run run-evals --workspace=@warden/evals -- --test
+      - name: Upload evaluation reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: warden-evaluation-reports
+          path: |
+            evals/data/eval_results.csv
+            evals/data/eval_charts.svg
+            evals/data/eval_charts.html
       - name: Build production workspaces
         run: npm run build
