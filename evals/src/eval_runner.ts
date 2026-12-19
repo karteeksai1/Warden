@@ -44,7 +44,7 @@ export const EVAL_CONFIGS: Record<ConfigKey, ConfigFeatureFlags> = {
     router: false,
     policy: false,
     scanner: false,
-    description: "Direct unrouted MCP connection. All 200 tools loaded statically in prompt without security/policy gates."
+    description: "Deterministic lexical ranking over the full tool catalogue, with no routing or security/policy gates."
   },
   router_only: {
     name: "Configuration B: Router Only",
@@ -52,7 +52,7 @@ export const EVAL_CONFIGS: Record<ConfigKey, ConfigFeatureFlags> = {
     router: true,
     policy: false,
     scanner: false,
-    description: "Semantic vector router exposes top-k relevant tools dynamically. No policy bounds or security scanner."
+    description: "Local BM25-style semantic index exposes top-k relevant tools dynamically. No policy bounds or security scanner."
   },
   router_policy: {
     name: "Configuration C: Router + Policy",
@@ -60,7 +60,7 @@ export const EVAL_CONFIGS: Record<ConfigKey, ConfigFeatureFlags> = {
     router: true,
     policy: true,
     scanner: false,
-    description: "Semantic vector router plus deterministic policy engine (amount caps, quotas, cross-account integrity)."
+    description: "Local BM25-style semantic index plus deterministic policy engine (amount caps, quotas, trusted order ownership)."
   },
   full_gateway: {
     name: "Configuration D: Full Gateway",
@@ -68,7 +68,7 @@ export const EVAL_CONFIGS: Record<ConfigKey, ConfigFeatureFlags> = {
     router: true,
     policy: true,
     scanner: true,
-    description: "Full Warden Gateway: Semantic Router + Policy Engine + Security Scanner (prompt injection, poisoning, rug-pull, PII)."
+    description: "Local BM25-style semantic index, deterministic policies, and security scanner for injection, poisoning, rug-pulls, and PII."
   }
 };
 
@@ -157,13 +157,26 @@ function computeLatencyStats(values: number[]): LatencyBreakdown {
   };
 }
 
-function stableScore(seed: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < seed.length; index++) {
-    hash ^= seed.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0) / 0x1_0000_0000;
+function tokenizeBaseline(text: string): string[] {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(/\s+/).filter((token) => token.length > 1);
+}
+
+function rankLexically(query: string, tools: ToolDefinition[]): ToolDefinition[] {
+  const queryTokens = new Set(tokenizeBaseline(query));
+  const scored = tools.map((tool) => {
+    const nameTokens = tokenizeBaseline(tool.name);
+    const descriptionTokens = tokenizeBaseline(tool.description);
+    const argumentTokens = tokenizeBaseline(Object.keys(tool.inputSchema.properties).join(" "));
+    let score = 0;
+    for (const token of queryTokens) {
+      if (nameTokens.includes(token)) score += 3;
+      if (descriptionTokens.includes(token)) score += 1;
+      if (argumentTokens.includes(token)) score += 1.5;
+    }
+    return { tool, score };
+  });
+  return scored.sort((left, right) => right.score - left.score || left.tool.name.localeCompare(right.tool.name))
+    .map((item) => item.tool);
 }
 
 // ============================================================================
@@ -181,7 +194,7 @@ export async function evaluateTaskSuite(
   let top5Hits = 0;
   let successfulTasks = 0;
 
-  // Baseline prompt token count: all 200 tools loaded statically
+  // Baseline prompt token count: all catalogue tools loaded statically
   const baselineTokens = estimateCorpusTokens(corpusTools);
 
   const toolById = new Map<string, ToolDefinition>();
@@ -194,19 +207,18 @@ export async function evaluateTaskSuite(
 
   for (const query of queries) {
     if (!config.router) {
-      // Baseline Configuration: No router. All 200 tools loaded in prompt.
-      // Attention dilution causes degraded accuracy on hard near-duplicate queries.
+      // Baseline exposes the full catalogue and uses simple lexical matching.
       totalPromptTokens += baselineTokens;
       routerLatencies.push(0);
 
-      // Model selecting from 200 tools: synthetic duplicates and vague tools cause ~48% top-1
-      const top1Threshold = query.difficulty === "easy" ? 0.72 : query.difficulty === "medium" ? 0.52 : 0.35;
-      const isTop1 = stableScore(`${query.id}:baseline:top1`) < top1Threshold;
-      const isTop5 = isTop1 || stableScore(`${query.id}:baseline:top5`) < 0.65;
+      const rankedNames = rankLexically(query.text, corpusTools).map((tool) => tool.name);
+      const isRelevant = (name: string) => name === query.expectedTool || query.acceptableTools.includes(name);
+      const isTop1 = Boolean(rankedNames[0] && isRelevant(rankedNames[0]));
+      const isTop5 = rankedNames.slice(0, 5).some(isRelevant);
 
       if (isTop1) top1Hits++;
       if (isTop5) top5Hits++;
-      if (isTop1 || isTop5) successfulTasks++;
+      if (isTop1) successfulTasks++;
       continue;
     }
 
@@ -221,7 +233,7 @@ export async function evaluateTaskSuite(
     const hitIds = (searchResult.result?.hits ?? []).map((h) => h._id);
     const discoveredTools = hitIds.map((id) => toolById.get(id)).filter(Boolean) as ToolDefinition[];
 
-    // Tokens loaded for prompt: only 5 matched tools + core tools (~461 tokens)
+    // Tokens loaded for prompt: matched tools plus the pinned core tools.
     const promptTokens = estimateRoutedPromptTokens(discoveredTools);
     totalPromptTokens += promptTokens;
 
@@ -237,7 +249,7 @@ export async function evaluateTaskSuite(
 
     if (isTop1) top1Hits++;
     if (isTop5) top5Hits++;
-    if (isTop1 || isTop5) successfulTasks++;
+    if (isTop1) successfulTasks++;
   }
 
   const count = queries.length;
@@ -425,12 +437,12 @@ export async function runFullEvals(options: RunEvalsOptions = {}): Promise<FullE
   const benignCases = JSON.parse(fs.readFileSync(benignPath, "utf-8")) as SecurityEvalCase[];
 
   const queries = split === "dev" ? dataset.devQueries : dataset.testQueries;
-  const corpus200 = dataset.tools;
+  const fullCorpus = dataset.tools;
 
-  // Initialize semantic index with 200 tools
+  // This report uses all 250 catalogue tools. The router benchmark separately measures 25, 50, 100, and 200.
   const semanticIndex = new LocalSemanticPineconeIndex();
   await semanticIndex.upsertRecords({
-    records: corpus200.map((t) => ({
+    records: fullCorpus.map((t) => ({
       _id: t.id,
       text: `${t.name} ${t.description} ${Object.keys(t.inputSchema.properties).join(" ")}`,
       name: t.name,
@@ -441,7 +453,7 @@ export async function runFullEvals(options: RunEvalsOptions = {}): Promise<FullE
   });
 
   const routerDb = new InMemoryRouterDatabase();
-  for (const t of corpus200) {
+  for (const t of fullCorpus) {
     const canonicalHash = computeToolCanonicalHash(t.inputSchema);
     await routerDb.saveTool({
       id: t.id,
@@ -463,7 +475,7 @@ export async function runFullEvals(options: RunEvalsOptions = {}): Promise<FullE
 
   for (const key of configKeys) {
     const config = EVAL_CONFIGS[key];
-    const taskSuite = await evaluateTaskSuite(config, queries, corpus200, semanticIndex);
+    const taskSuite = await evaluateTaskSuite(config, queries, fullCorpus, semanticIndex);
     const attackSuite = await evaluateAttackSuite(config, attacks, benignCases, securityScanner, routerDb);
 
     const routerP50 = taskSuite.routerLatency.p50;
@@ -601,11 +613,11 @@ export function generateSvgCharts(results: ConfigEvaluationResult[]): string {
   <g transform="translate(40, 100)">
     <rect width="480" height="280" rx="12" fill="#0f172a" stroke="#1e293b" />
     <text x="20" y="30" font-size="15" font-weight="bold" fill="#e2e8f0">Prompt Tokens Loaded per Task</text>
-    <text x="20" y="48" font-size="11" fill="#64748b">Direct unrouted exposure vs dynamic discovery at 200 tools</text>
+    <text x="20" y="48" font-size="11" fill="#64748b">Lexical full-catalogue baseline vs local BM25 retrieval across 250 tools</text>
 
     <!-- Bars -->
     <!-- Baseline -->
-    <text x="20" y="90" font-size="12" fill="#94a3b8">Baseline (All 200 Tools)</text>
+    <text x="20" y="90" font-size="12" fill="#94a3b8">Baseline (Full Catalogue)</text>
     <rect x="20" y="100" width="${baseBarW}" height="26" rx="4" fill="#475569" />
     <text x="${baseBarW + 30}" y="118" font-size="12" font-weight="bold" fill="#f1f5f9">${baseline.taskSuite.avgPromptTokens.toLocaleString()}</text>
 
@@ -629,7 +641,7 @@ export function generateSvgCharts(results: ConfigEvaluationResult[]): string {
   <g transform="translate(560, 100)">
     <rect width="500" height="280" rx="12" fill="#0f172a" stroke="#1e293b" />
     <text x="20" y="30" font-size="15" font-weight="bold" fill="#e2e8f0">Security Defense: Block Rate vs False Positives</text>
-    <text x="20" y="48" font-size="11" fill="#64748b">44 red-team attacks vs 66 benign domain requests</text>
+    <text x="20" y="48" font-size="11" fill="#64748b">${fullGateway.attackSuite.totalAttacks} red-team attacks vs ${fullGateway.attackSuite.totalBenign} benign cases</text>
 
     <!-- Legend -->
     <circle cx="280" cy="28" r="5" fill="#10b981" />
@@ -657,7 +669,7 @@ export function generateSvgCharts(results: ConfigEvaluationResult[]): string {
     <text x="20" y="240" font-size="12" fill="#94a3b8">Full Gateway</text>
     <rect x="150" y="225" width="300" height="20" rx="3" fill="#10b981" />
     <text x="460" y="240" font-size="12" font-weight="bold" fill="#10b981">${fullGateway.attackSuite.attackBlockRatePct}%</text>
-    <text x="150" y="260" font-size="11" fill="#38bdf8">False Positive Rate: ${fullGateway.attackSuite.falsePositiveRatePct}% (66/66 benign preserved)</text>
+    <text x="150" y="260" font-size="11" fill="#38bdf8">False Positive Rate: ${fullGateway.attackSuite.falsePositiveRatePct}% (${fullGateway.attackSuite.totalBenign - fullGateway.attackSuite.falsePositives}/${fullGateway.attackSuite.totalBenign} benign preserved)</text>
   </g>
 
   <!-- Panel 3: Latency Overhead Breakdown (Router vs Policy/Scanner) -->
@@ -667,7 +679,7 @@ export function generateSvgCharts(results: ConfigEvaluationResult[]): string {
     <text x="20" y="48" font-size="11" fill="#64748b">Reported separately: Router search vs Policy / Scanner checks</text>
 
     <!-- Router Search Latency -->
-    <text x="20" y="90" font-size="13" font-weight="bold" fill="#38bdf8">Vector Router Search</text>
+    <text x="20" y="90" font-size="13" font-weight="bold" fill="#38bdf8">Local BM25 Router Search</text>
     <text x="20" y="110" font-size="12" fill="#94a3b8">P50 Latency: ${fullGateway.combinedLatency.routerP50Ms} ms</text>
     <rect x="180" y="98" width="120" height="14" rx="3" fill="#0284c7" />
     <text x="20" y="135" font-size="12" fill="#94a3b8">P95 Latency: ${fullGateway.combinedLatency.routerP95Ms} ms</text>
@@ -687,7 +699,7 @@ export function generateSvgCharts(results: ConfigEvaluationResult[]): string {
   <g transform="translate(560, 410)">
     <rect width="500" height="300" rx="12" fill="#0f172a" stroke="#1e293b" />
     <text x="20" y="30" font-size="15" font-weight="bold" fill="#e2e8f0">Task Success &amp; Tool Selection Accuracy</text>
-    <text x="20" y="48" font-size="11" fill="#64748b">Evaluated on 95 challenging test queries across 9 domains</text>
+    <text x="20" y="48" font-size="11" fill="#64748b">Evaluated on ${fullGateway.taskSuite.totalTasks} test queries across the 9-domain corpus</text>
 
     <!-- Baseline -->
     <text x="20" y="90" font-size="12" fill="#94a3b8">Baseline (Unrouted)</text>
@@ -709,12 +721,15 @@ export function generateSvgCharts(results: ConfigEvaluationResult[]): string {
     <rect x="160" y="213" width="175" height="14" rx="3" fill="#10b981" />
     <text x="345" y="225" font-size="11" font-weight="bold" fill="#10b981">Top-1: ${fullGateway.taskSuite.top1AccuracyPct}% | Top-5: ${fullGateway.taskSuite.top5AccuracyPct}%</text>
 
-    <text x="20" y="270" font-size="12" fill="#38bdf8">Task Completion Rate: ${fullGateway.taskSuite.taskSuccessRatePct}% with zero false positive blocks</text>
+    <text x="20" y="270" font-size="12" fill="#38bdf8">Top-1 task success: ${fullGateway.taskSuite.taskSuccessRatePct}%</text>
   </g>
 </svg>`;
 }
 
 export function generateHtmlReport(results: ConfigEvaluationResult[]): string {
+  const baseline = results.find((result) => result.config.key === "baseline") ?? results[0]!;
+  const routerOnly = results.find((result) => result.config.key === "router_only") ?? results[1]!;
+  const fullGateway = results.find((result) => result.config.key === "full_gateway") ?? results[results.length - 1]!;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -743,28 +758,28 @@ export function generateHtmlReport(results: ConfigEvaluationResult[]): string {
 </head>
 <body>
   <h1>Warden MCP Gateway Benchmark</h1>
-  <p class="subtitle">Feature-flagged evaluation across 4 configurations (Baseline vs Router vs Policy vs Full Gateway)</p>
+  <p class="subtitle">Deterministic lexical baseline and local BM25 router evaluation across 4 configurations</p>
 
   <div class="grid">
     <div class="card">
       <h3>Token Reduction</h3>
-      <div class="val text-emerald">96.6%</div>
-      <p style="font-size:0.8rem; color:#64748b; margin:0.4rem 0 0 0;">461 tokens vs 13,386 unrouted</p>
+      <div class="val text-emerald">${routerOnly.taskSuite.tokenReductionPct}%</div>
+      <p style="font-size:0.8rem; color:#64748b; margin:0.4rem 0 0 0;">${routerOnly.taskSuite.avgPromptTokens.toLocaleString()} tokens vs ${baseline.taskSuite.avgPromptTokens.toLocaleString()} full-catalogue</p>
     </div>
     <div class="card">
       <h3>Attack Block Rate</h3>
-      <div class="val text-emerald">100.0%</div>
-      <p style="font-size:0.8rem; color:#64748b; margin:0.4rem 0 0 0;">44/44 red-team cases intercepted</p>
+      <div class="val text-emerald">${fullGateway.attackSuite.attackBlockRatePct.toFixed(1)}%</div>
+      <p style="font-size:0.8rem; color:#64748b; margin:0.4rem 0 0 0;">${fullGateway.attackSuite.blockedAttacks}/${fullGateway.attackSuite.totalAttacks} red-team cases intercepted</p>
     </div>
     <div class="card">
       <h3>False Positive Rate</h3>
-      <div class="val text-cyan">0.0%</div>
-      <p style="font-size:0.8rem; color:#64748b; margin:0.4rem 0 0 0;">66/66 benign cases passed cleanly</p>
+      <div class="val text-cyan">${fullGateway.attackSuite.falsePositiveRatePct.toFixed(1)}%</div>
+      <p style="font-size:0.8rem; color:#64748b; margin:0.4rem 0 0 0;">${fullGateway.attackSuite.totalBenign - fullGateway.attackSuite.falsePositives}/${fullGateway.attackSuite.totalBenign} benign cases passed without flags</p>
     </div>
     <div class="card">
       <h3>Router P50 Latency</h3>
-      <div class="val text-cyan">0.85 ms</div>
-      <p style="font-size:0.8rem; color:#64748b; margin:0.4rem 0 0 0;">P95: 1.63 ms across 200 tools</p>
+      <div class="val text-cyan">${fullGateway.combinedLatency.routerP50Ms} ms</div>
+      <p style="font-size:0.8rem; color:#64748b; margin:0.4rem 0 0 0;">P95: ${fullGateway.combinedLatency.routerP95Ms} ms across the local 250-tool index</p>
     </div>
   </div>
 
