@@ -115,6 +115,7 @@ Warden is an enterprise-grade reverse proxy, security gateway, and governance la
 ### Health & MCP Protocol
 * `GET /health` — Gateway status and version.
 * `GET /ready` — Dependency readiness summary without exposing individual downstream server names.
+* Every response includes a Warden-generated `X-Request-Id` for support and audit correlation. Client-provided request IDs are not used as the canonical ID.
 * `GET /sse` — MCP SSE connection endpoint (requires authentication).
 * `POST /message` — MCP JSON-RPC message endpoint (requires authentication).
 

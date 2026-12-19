@@ -34,6 +34,12 @@ export function createGatewayApp(
 ) {
   const app = express();
   app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    const requestId = crypto.randomUUID();
+    (req as Request & { wardenRequestId?: string }).wardenRequestId = requestId;
+    res.setHeader("X-Request-Id", requestId);
+    next();
+  });
   app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
@@ -68,7 +74,7 @@ export function createGatewayApp(
   const recordAdminAction = async (req: Request, res: Response, action: string, targetType: string, targetId: string, details: Record<string, unknown> = {}) => {
     const actor = (req as Request & { agent?: { id: string; name: string } }).agent;
     if (!actor) throw new Error("Authenticated actor is required for audit events");
-    const requestId = req.header("x-request-id")?.trim();
+    const requestId = (req as Request & { wardenRequestId?: string }).wardenRequestId;
     try {
       await auditLog.record({
         actorAgentId: actor.id,
@@ -77,7 +83,7 @@ export function createGatewayApp(
         targetType,
         targetId,
         details,
-        requestId: requestId && requestId.length <= 128 ? requestId : undefined
+        requestId
       });
       res.setHeader("X-Warden-Audit-Status", "recorded");
     } catch (error) {

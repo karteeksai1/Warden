@@ -210,8 +210,10 @@ describe("Gateway Agent Authentication & Express Endpoints", () => {
   });
 
   it("should return gateway health info on GET /health without auth", async () => {
-    const response = await fetch(`${baseUrl}/health`);
+    const response = await fetch(`${baseUrl}/health`, { headers: { "x-request-id": "spoofed-request-id" } });
     expect(response.status).toBe(200);
+    expect(response.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(response.headers.get("x-request-id")).not.toBe("spoofed-request-id");
 
     const body = (await response.json()) as { status: string; gateway: string; version: string };
     expect(body.status).toBe("healthy");
