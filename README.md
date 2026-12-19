@@ -46,6 +46,7 @@ Warden is an enterprise-grade reverse proxy, security gateway, and governance la
   * Detects instruction overrides and persona hijacking attempts.
   * Identifies chat template delimiters (`<|im_start|>system`, `<<SYS>>`, `[SYSTEM]`, `[ADMIN]`, `Human: Assistant:`).
   * Flags prompt leak and secret exfiltration attempts.
+  * Detects targeted SQL injection, path traversal, shell command injection, cloud metadata SSRF, excessive batch limits, and privileged role assignment patterns.
 * **PII & Secret Redaction:** Automatically sanitizes sensitive data from inputs and outputs before payloads reach the LLM:
   * Payment card numbers (validated with Luhn checksum algorithm).
   * Email addresses.
@@ -61,6 +62,7 @@ Warden is an enterprise-grade reverse proxy, security gateway, and governance la
 * **Idempotent Human Review:** Operators review and decide pending calls via REST endpoints (`POST /approvals/:id/approve` or `POST /approvals/:id/deny`). On approval, the gateway verifies that the stored arguments match the original hash before downstream execution. Duplicate approval clicks execute idempotently.
 * **Execution Reconciliation:** If the downstream outcome is uncertain, an administrator can record whether it executed using `POST /approvals/:id/reconcile` with `{ "outcome": "executed" }` or `{ "outcome": "not_executed" }`. This updates approval state without calling the tool again and preserves the original approver separately from the reconciler.
 * **Automatic Expiration:** Pending approvals expire automatically after 24 hours.
+* **Trusted Refund Ownership:** Before a refund can execute or enter the approval queue, Warden reads the order from the downstream orders server and checks the refund destination against the stored order account. Ownership is checked again when an operator approves execution. Lookup failure denies execution.
 
 ### 5. Telemetry & Observability Off the Hot Path
 * **Asynchronous Spans:** Telemetry traces are dispatched asynchronously so logging never degrades proxy latency.
@@ -151,7 +153,8 @@ Warden includes benchmark datasets and test suites in `evals/`:
   * Delimiter injection and LLM persona hijack attempts.
   * Schema rug-pulls and unauthorized parameter modifications.
 * **`evals/benign.json`**: 60+ legitimate, complex business payloads to verify low false-positive rates.
-* **Continuous Verification**: Executed via `npm test` against the security scanner.
+* **Continuous Verification**: CI runs the test suite and the full security and routing evaluation on pushes and pull requests.
+* **Measured Report**: Run `npm run run-evals --workspace=@warden/evals -- --test` to evaluate 44 attack cases alongside 66 benign cases. The CI workflow uploads the CSV and chart reports for each run.
 
 ---
 
