@@ -154,7 +154,7 @@ Warden includes benchmark datasets and test suites in `evals/`:
   * Schema rug-pulls and unauthorized parameter modifications.
 * **`evals/benign.json`**: 60+ legitimate, complex business payloads to verify low false-positive rates.
 * **Continuous Verification**: CI runs the test suite and the full security and routing evaluation on pushes and pull requests.
-* **Measured Report**: Run `npm run run-evals --workspace=@warden/evals -- --test` to evaluate 44 attack cases alongside 66 benign cases. The CI workflow uploads the CSV and chart reports for each run.
+* **Measured Report**: Run `npm run run-evals --workspace=@warden/evals -- --test` to evaluate 44 attack cases alongside 66 benign cases. The CI workflow uploads the CSV and chart reports for each run. Tool-selection evaluation uses a deterministic lexical baseline and a local BM25-style index with synonyms and typo matching. It measures routing behavior without making claims about LLM accuracy or production Pinecone latency.
 
 ---
 
