@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from "react";
+import React, { lazy, Suspense, useState, useEffect } from "react";
 import { Navbar, type TabKey } from "./components/Navbar.js";
 import { LiveFeed } from "./components/LiveFeed.js";
 import { ApprovalsQueue } from "./components/ApprovalsQueue.js";
 import { ServersTools } from "./components/ServersTools.js";
 import { SecurityEvents } from "./components/SecurityEvents.js";
-import { Analytics } from "./components/Analytics.js";
 import { SessionReplay } from "./components/SessionReplay.js";
 import { api } from "./services/api.js";
+
+const Analytics = lazy(() => import("./components/Analytics.js").then((module) => ({ default: module.Analytics })));
 
 const VALID_TABS: TabKey[] = [
   "live-feed",
@@ -105,7 +106,11 @@ export const App: React.FC = () => {
         {activeTab === "approvals" && <ApprovalsQueue />}
         {activeTab === "servers-tools" && <ServersTools />}
         {activeTab === "security-events" && <SecurityEvents />}
-        {activeTab === "analytics" && <Analytics />}
+        {activeTab === "analytics" && (
+          <Suspense fallback={<div role="status" className="py-12 text-center text-slate-400">Loading analytics…</div>}>
+            <Analytics />
+          </Suspense>
+        )}
         {activeTab === "session-replay" && <SessionReplay />}
       </main>
 
